@@ -1,0 +1,9 @@
+{
+  "id": "task-hub",
+  "name": "Task Hub",
+  "version": "0.1.0",
+  "minAppVersion": "1.5.0",
+  "description": "Board kiểu Linear + lịch tuần kiểu Google Calendar cho task lưu bằng note, kèm note liên quan của từng task.",
+  "author": "Leo",
+  "isDesktopOnly": false
+}

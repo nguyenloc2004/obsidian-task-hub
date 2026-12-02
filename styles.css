@@ -1,0 +1,463 @@
+/* ===== Màu trạng thái / ưu tiên (dùng biến của theme Obsidian để hợp cả light & dark) ===== */
+.th-root {
+  --th-todo: var(--text-muted);
+  --th-in-progress: var(--color-yellow);
+  --th-done: var(--color-green);
+  --th-urgent: var(--color-red);
+  --th-high: var(--color-orange);
+  --th-medium: var(--color-yellow);
+  --th-low: var(--color-blue);
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+  padding: 0 !important;
+}
+
+/* ===== Thanh công cụ ===== */
+.th-toolbar {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 8px 12px;
+  border-bottom: 1px solid var(--background-modifier-border);
+}
+.th-spacer { flex: 1; }
+.th-tab {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  background: transparent;
+  box-shadow: none;
+}
+.th-tab.is-active {
+  background: var(--background-modifier-active-hover);
+  color: var(--text-normal);
+  font-weight: 600;
+}
+.th-btn-icon { display: inline-flex; }
+.th-btn-icon svg { width: 16px; height: 16px; }
+
+/* ===== Bố cục ===== */
+.th-body { flex: 1; display: flex; min-height: 0; }
+.th-main { flex: 1; min-width: 0; overflow: auto; }
+
+/* ===== Board ===== */
+.th-board {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(220px, 1fr));
+  gap: 12px;
+  padding: 12px;
+  min-height: 100%;
+  align-items: start;
+}
+.th-column {
+  display: flex;
+  flex-direction: column;
+  background: var(--background-secondary);
+  border-radius: 8px;
+  padding: 8px;
+  min-height: 120px;
+  transition: background 120ms ease, outline-color 120ms ease;
+  outline: 2px dashed transparent;
+}
+.th-column.is-drag-over {
+  background: var(--background-modifier-hover);
+  outline-color: var(--interactive-accent);
+}
+.th-column-head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 2px 4px 8px;
+  font-size: var(--font-ui-small);
+}
+.th-column-title { font-weight: 600; }
+.th-column-count { color: var(--text-faint); }
+.th-column-add { margin-left: auto; }
+.th-status-dot {
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+  border: 2px solid var(--th-todo);
+}
+.th-status-in-progress .th-status-dot {
+  border-color: var(--th-in-progress);
+  background: linear-gradient(90deg, var(--th-in-progress) 50%, transparent 50%);
+}
+.th-status-done .th-status-dot { border-color: var(--th-done); background: var(--th-done); }
+
+.th-column-list { display: flex; flex-direction: column; gap: 6px; min-height: 40px; }
+.th-empty {
+  color: var(--text-faint);
+  font-size: var(--font-ui-smaller);
+  text-align: center;
+  padding: 12px 0;
+}
+
+.th-card {
+  background: var(--background-primary);
+  border: 1px solid var(--background-modifier-border);
+  border-left: 3px solid transparent;
+  border-radius: 6px;
+  padding: 8px 10px;
+  cursor: grab;
+  transition: box-shadow 120ms ease, transform 120ms ease, opacity 120ms ease;
+}
+.th-card:hover { box-shadow: var(--shadow-s); }
+.th-card.is-dragging { opacity: 0.4; transform: scale(0.98); }
+.th-card.is-selected { border-color: var(--interactive-accent); }
+.th-card.th-priority-urgent { border-left-color: var(--th-urgent); }
+.th-card.th-priority-high { border-left-color: var(--th-high); }
+.th-card.th-priority-medium { border-left-color: var(--th-medium); }
+.th-card.th-priority-low { border-left-color: var(--th-low); }
+.th-status-done .th-card-title { color: var(--text-muted); text-decoration: line-through; }
+
+.th-card-title { font-size: var(--font-ui-small); font-weight: 500; line-height: 1.35; }
+.th-card-meta { display: flex; flex-wrap: wrap; gap: 4px; margin-top: 6px; }
+.th-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  font-size: var(--font-ui-smaller);
+  color: var(--text-muted);
+  background: var(--background-secondary);
+  border-radius: 4px;
+  padding: 1px 6px;
+}
+.th-badge-icon { display: inline-flex; }
+.th-badge-icon svg { width: 12px; height: 12px; }
+.th-badge-priority-urgent { color: var(--th-urgent); }
+.th-badge-priority-high { color: var(--th-high); }
+.th-badge-priority-medium { color: var(--th-medium); }
+.th-badge-priority-low { color: var(--th-low); }
+.th-due.is-overdue { color: var(--th-urgent); font-weight: 600; }
+.th-project { color: var(--text-accent); }
+
+.th-completed { color: var(--th-done); }
+.th-column-foot {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 2px;
+  margin-top: 8px;
+  padding-top: 6px;
+  border-top: 1px solid var(--background-modifier-border);
+}
+.th-link-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  background: transparent;
+  box-shadow: none;
+  border: none;
+  padding: 2px 4px;
+  height: auto;
+  font-size: var(--font-ui-smaller);
+  color: var(--text-muted);
+}
+.th-link-btn:hover { color: var(--text-normal); background: var(--background-modifier-hover); }
+
+/* ===== Panel chi tiết ===== */
+.th-detail {
+  width: 320px;
+  flex-shrink: 0;
+  border-left: 1px solid var(--background-modifier-border);
+  padding: 12px;
+  overflow-y: auto;
+}
+.th-detail.is-hidden { display: none; }
+.th-detail-head { display: flex; align-items: flex-start; gap: 8px; margin-bottom: 12px; }
+.th-detail-title { flex: 1; font-size: var(--font-ui-medium); font-weight: 600; cursor: pointer; }
+.th-detail-fields { display: flex; flex-direction: column; gap: 8px; }
+.th-field { display: grid; grid-template-columns: 90px 1fr; align-items: center; gap: 8px; }
+.th-field-label { color: var(--text-muted); font-size: var(--font-ui-small); }
+.th-field input, .th-field select { width: 100%; }
+.th-detail-section { margin: 18px 0 6px; font-size: var(--font-ui-small); }
+.th-muted { color: var(--text-faint); font-size: var(--font-ui-small); }
+.th-detail-section-head { display: flex; align-items: center; justify-content: space-between; margin-top: 18px; }
+.th-detail-section-head .th-detail-section { margin: 0; }
+.th-desc {
+  margin-top: 6px;
+  border-radius: 6px;
+  font-size: var(--font-ui-small);
+}
+.th-desc-md { padding: 6px 8px; background: var(--background-secondary); border-radius: 6px; }
+.th-desc-md > :first-child { margin-top: 0; }
+.th-desc-md > :last-child { margin-bottom: 0; }
+.th-desc-md p, .th-desc-md ul, .th-desc-md ol { margin: 0.4em 0; }
+.th-desc-empty {
+  margin: 0;
+  padding: 8px;
+  border: 1px dashed var(--background-modifier-border);
+  border-radius: 6px;
+  cursor: pointer;
+}
+.th-desc-empty:hover { color: var(--text-muted); background: var(--background-modifier-hover); }
+.th-desc-input {
+  width: 100%;
+  min-height: 120px;
+  resize: vertical;
+  font-family: var(--font-text);
+  font-size: var(--font-ui-small);
+  line-height: 1.5;
+}
+.th-desc-actions { display: flex; align-items: center; justify-content: flex-end; gap: 6px; margin-top: 6px; }
+.th-desc-actions .th-muted { margin-right: auto; font-size: var(--font-ui-smaller); }
+.th-related { list-style: none; padding: 0; margin: 0; }
+.th-related li { display: flex; align-items: center; gap: 6px; padding: 3px 0; }
+.th-related a { cursor: pointer; }
+.th-related-dir { display: inline-flex; color: var(--text-faint); }
+.th-related-dir svg { width: 14px; height: 14px; }
+.th-detail-actions { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 12px; }
+.th-detail-actions button { display: inline-flex; align-items: center; gap: 6px; }
+
+.th-prompt-input { width: 100%; }
+
+/* ===== Lịch kiểu Google Calendar ===== */
+.th-calendar {
+  height: 100%;
+  display: flex;
+  flex-direction: column;
+  padding: 0 12px 8px;
+}
+.th-cal-head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 10px 0;
+}
+.th-cal-today {
+  border-radius: 999px;
+  padding: 4px 14px;
+}
+.th-cal-nav { display: flex; gap: 2px; }
+.th-cal-title {
+  flex: 1;
+  font-size: 1.25em;
+  font-weight: 500;
+  margin-left: 6px;
+}
+.th-segmented {
+  display: inline-flex;
+  border: 1px solid var(--background-modifier-border);
+  border-radius: 8px;
+  overflow: hidden;
+}
+.th-segmented button {
+  border: none;
+  border-radius: 0;
+  box-shadow: none;
+  background: transparent;
+  padding: 4px 12px;
+  font-size: var(--font-ui-small);
+}
+.th-segmented button + button { border-left: 1px solid var(--background-modifier-border); }
+.th-segmented button.is-active {
+  background: color-mix(in srgb, var(--interactive-accent) 18%, transparent);
+  color: var(--text-normal);
+  font-weight: 600;
+}
+.th-cal-grid { flex: 1; min-height: 0; }
+
+/* Biến màu của FullCalendar → theme Obsidian */
+.th-calendar .fc {
+  --fc-border-color: color-mix(in srgb, var(--background-modifier-border) 70%, transparent);
+  --fc-page-bg-color: var(--background-primary);
+  --fc-neutral-bg-color: var(--background-primary);
+  --fc-today-bg-color: transparent;
+  --fc-highlight-color: color-mix(in srgb, var(--interactive-accent) 14%, transparent);
+  --fc-now-indicator-color: var(--color-red);
+  --fc-event-text-color: var(--text-normal);
+  font-size: var(--font-ui-small);
+}
+.th-calendar .fc a { color: inherit; text-decoration: none; }
+.th-calendar .fc .fc-scrollgrid { border: none; }
+.th-calendar .fc td, .th-calendar .fc th { border-color: var(--fc-border-color); }
+.th-calendar .fc .fc-scrollgrid-section > td,
+.th-calendar .fc .fc-scrollgrid-section > th { border-left: none; }
+
+/* Tiêu đề cột ngày: "T4" nhỏ + số ngày to, hôm nay = vòng tròn màu nhấn */
+.th-calendar .fc .fc-col-header-cell { border: none; padding: 6px 0 4px; }
+.th-dayhead { display: flex; flex-direction: column; align-items: center; gap: 2px; }
+.th-dayhead-wd {
+  font-size: 0.75em;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  color: var(--text-muted);
+}
+.th-dayhead-num {
+  width: 36px;
+  height: 36px;
+  line-height: 36px;
+  text-align: center;
+  border-radius: 50%;
+  font-size: 1.45em;
+  color: var(--text-normal);
+}
+.th-dayhead-num.is-today {
+  background: var(--interactive-accent);
+  color: var(--text-on-accent);
+  font-weight: 600;
+}
+.th-calendar .fc .fc-day-today .th-dayhead-wd { color: var(--interactive-accent); }
+
+/* Lưới giờ: vạch giờ mờ, vạch nửa giờ chấm, nhãn giờ nhỏ */
+.th-calendar .fc .fc-timegrid-slot { height: 2.6em; }
+.th-calendar .fc .fc-timegrid-slot-minor { border-top-style: dotted; }
+.th-calendar .fc .fc-timegrid-slot-label { border: none; }
+.th-calendar .fc .fc-timegrid-slot-label-cushion,
+.th-calendar .fc .fc-timegrid-axis-cushion {
+  font-size: 0.8em;
+  color: var(--text-faint);
+}
+.th-calendar .fc .fc-timegrid-col.fc-day-today { background: color-mix(in srgb, var(--interactive-accent) 4%, transparent); }
+.th-calendar .fc .fc-day-sat, .th-calendar .fc .fc-day-sun { background: color-mix(in srgb, var(--background-secondary) 45%, transparent); }
+
+/* Hàng "Cả ngày" */
+.th-calendar .fc .fc-timegrid-axis-cushion { text-transform: none; }
+.th-calendar .fc .fc-daygrid-body-natural .fc-daygrid-day-events { margin-bottom: 4px; }
+.th-calendar .fc .fc-timegrid-divider { padding: 0; border-bottom-width: 2px; }
+
+/* Vạch "bây giờ": đường đỏ + chấm tròn */
+.th-calendar .fc .fc-timegrid-now-indicator-arrow { display: none; }
+.th-calendar .fc .fc-timegrid-now-indicator-line { border-width: 2px 0 0; }
+.th-calendar .fc .fc-timegrid-now-indicator-line::before {
+  content: "";
+  position: absolute;
+  left: -6px;
+  top: -7px;
+  width: 12px;
+  height: 12px;
+  border-radius: 50%;
+  background: var(--fc-now-indicator-color);
+}
+
+/* Lịch tháng: số ngày nhỏ ở góc, hôm nay = vòng tròn */
+.th-calendar .fc .fc-daygrid-day-top { flex-direction: row; justify-content: center; padding-top: 4px; }
+.th-calendar .fc .fc-daygrid-day-number {
+  font-size: 0.85em;
+  min-width: 24px;
+  height: 24px;
+  line-height: 24px;
+  padding: 0 4px;
+  text-align: center;
+  border-radius: 999px;
+}
+.th-calendar .fc .fc-day-today .fc-daygrid-day-number {
+  background: var(--interactive-accent);
+  color: var(--text-on-accent);
+  font-weight: 600;
+}
+.th-calendar .fc .fc-day-other .fc-daygrid-day-number { color: var(--text-faint); }
+.th-calendar .fc .fc-daygrid-more-link { font-size: 0.8em; color: var(--text-muted); }
+
+/* Sự kiện: nền nhạt + vạch màu bên trái theo trạng thái */
+.th-calendar .fc-event {
+  --th-ev-color: var(--interactive-accent);
+  background: color-mix(in srgb, var(--th-ev-color) 22%, var(--background-primary));
+  border: none;
+  border-left: 3px solid var(--th-ev-color);
+  border-radius: 6px;
+  box-shadow: none;
+  cursor: pointer;
+  transition: filter 100ms ease, box-shadow 100ms ease;
+}
+.th-calendar .fc-event:hover { filter: brightness(0.97); box-shadow: var(--shadow-s); }
+.th-calendar .fc-event.fc-event-dragging, .th-calendar .fc-event.fc-event-resizing { box-shadow: var(--shadow-l); }
+.th-calendar .fc-event.fc-event-mirror { opacity: 0.85; }
+.th-calendar .fc-event.th-ev-status-in-progress { --th-ev-color: var(--color-orange); }
+.th-calendar .fc-event.th-ev-status-done { --th-ev-color: var(--color-green); opacity: 0.6; }
+.th-calendar .fc-event.th-ev-status-done .th-ev-title > span:last-child { text-decoration: line-through; }
+.th-calendar .fc-v-event .fc-event-main,
+.th-calendar .fc-h-event .fc-event-main { color: var(--text-normal); }
+.th-calendar .fc-timegrid-event-harness-inset .fc-timegrid-event { box-shadow: 0 0 0 1px var(--background-primary); }
+
+.th-ev { padding: 2px 4px; overflow: hidden; line-height: 1.3; }
+.th-ev-title {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  font-weight: 600;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.th-ev-title > span:last-child { overflow: hidden; text-overflow: ellipsis; }
+
+/* Ô trạng thái trên sự kiện: tròn rỗng = chưa làm, nửa = đang làm, tròn đầy + ✓ = xong */
+.th-ev-check {
+  flex-shrink: 0;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 13px;
+  height: 13px;
+  border-radius: 50%;
+  border: 1.5px solid var(--th-ev-color);
+  background: var(--background-primary);
+  cursor: pointer;
+  transition: transform 100ms ease, background 100ms ease;
+}
+.th-ev-check:hover { transform: scale(1.2); background: color-mix(in srgb, var(--th-ev-color) 30%, var(--background-primary)); }
+.th-ev-check-in-progress {
+  background: linear-gradient(90deg, var(--th-ev-color) 50%, var(--background-primary) 50%);
+}
+.th-ev-check-done { background: var(--th-ev-color); border-color: var(--th-ev-color); }
+.th-ev-check-done:hover { background: var(--th-ev-color); }
+.th-ev-check svg { width: 10px; height: 10px; color: var(--background-primary); stroke-width: 4; }
+.th-ev-time { font-size: 0.85em; color: var(--text-muted); }
+.th-ev-flag { font-weight: 800; margin-right: 4px; }
+.th-ev-flag-urgent { color: var(--color-red); }
+.th-ev-flag-high { color: var(--color-orange); }
+
+/* ===== Màu tự chọn của task ===== */
+.th-color-red { --th-task-color: var(--color-red); }
+.th-color-orange { --th-task-color: var(--color-orange); }
+.th-color-yellow { --th-task-color: var(--color-yellow); }
+.th-color-green { --th-task-color: var(--color-green); }
+.th-color-cyan { --th-task-color: var(--color-cyan); }
+.th-color-blue { --th-task-color: var(--color-blue); }
+.th-color-purple { --th-task-color: var(--color-purple); }
+.th-color-pink { --th-task-color: var(--color-pink); }
+
+/* Lịch: màu tự chọn thay màu trạng thái (đặt sau rule trạng thái nên được ưu tiên) */
+.th-calendar .fc-event[class*="th-color-"] { --th-ev-color: var(--th-task-color); }
+
+/* Board: nền và viền nhạt theo màu; viền trái vẫn là màu ưu tiên */
+.th-card.has-color {
+  background: color-mix(in srgb, var(--th-task-color) 12%, var(--background-primary));
+  border-top-color: color-mix(in srgb, var(--th-task-color) 40%, var(--background-modifier-border));
+  border-right-color: color-mix(in srgb, var(--th-task-color) 40%, var(--background-modifier-border));
+  border-bottom-color: color-mix(in srgb, var(--th-task-color) 40%, var(--background-modifier-border));
+}
+.th-card.has-color.is-selected { border-color: var(--interactive-accent); }
+
+/* Chấm màu (menu + panel chi tiết) */
+.th-swatch {
+  display: inline-block;
+  width: 14px;
+  height: 14px;
+  border-radius: 50%;
+  background: var(--th-task-color);
+  flex-shrink: 0;
+}
+.th-swatch.th-swatch-none {
+  background: transparent;
+  border: 2px dashed var(--text-faint);
+}
+.th-menu-swatch-row { display: inline-flex; align-items: center; gap: 8px; }
+.th-swatches { display: flex; flex-wrap: wrap; gap: 4px; }
+.th-swatch-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 24px;
+  height: 24px;
+  padding: 0;
+  border-radius: 50%;
+  background: transparent;
+  box-shadow: none;
+  border: 2px solid transparent;
+}
+.th-swatch-btn:hover { background: var(--background-modifier-hover); }
+.th-swatch-btn.is-active { border-color: var(--text-normal); }
