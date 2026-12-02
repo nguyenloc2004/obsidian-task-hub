@@ -22,6 +22,9 @@ start: 2026-12-04T14:00    # (tuỳ chọn) khung giờ làm → khối trên l�
 end: 2026-12-04T16:00
 project: "[[AI20K]]"
 color: blue                 # (tuỳ chọn) red | orange | yellow | green | cyan | blue | purple | pink
+parent: "[[Ôn tập AI20K]]"  # (tuỳ chọn) task cha → task này là task con
+repeat: weekly              # (tuỳ chọn) xem mục "Task lặp lại"
+order: 1500                 # plugin tự ghi khi kéo thả sắp xếp thủ công
 completed: 2026-12-06       # plugin tự ghi khi chuyển sang done, tự xoá khi chuyển ngược lại
 created: 2026-12-02 16:30
 ---
@@ -35,6 +38,44 @@ created: 2026-12-02 16:30
 ```
 
 Note liên quan = link trong task **hoặc** note nào có link tới task. Cả hai chiều đều hiện trong panel chi tiết.
+
+## Lọc và tìm kiếm
+
+Thanh lọc dưới thanh công cụ, áp dụng cho cả board và lịch:
+- Ô **tìm kiếm** theo tên task / project, không cần gõ dấu ("lam bai" tìm ra "Làm bài").
+- Lọc theo **project**, **ưu tiên**, **màu**, nút **Quá hạn**.
+- Bộ lọc, chế độ xem và kiểu sắp xếp được nhớ khi mở lại Obsidian.
+
+## Sắp xếp thủ công
+
+Chọn "Sắp xếp: Thủ công" (mặc định) rồi kéo card lên / xuống trong cột, có vạch xanh báo vị trí thả.
+Plugin ghi `order` = trung bình `order` của hai card kề bên, nên mỗi lần kéo thường chỉ sửa 1 file.
+Card chưa có `order` nằm dưới, xếp theo ưu tiên. Hai kiểu còn lại: theo Ưu tiên, theo Hạn. Cột "Đã xong" luôn xếp theo ngày xong.
+
+## Hạn và khung giờ trên lịch
+
+- Task chỉ có `due` → một mục ở hàng "Cả ngày".
+- Task có `start`/`end` → khối giờ. Nếu có thêm `due` thì hàng "Cả ngày" của ngày hạn có **nhãn ⚑** (viền đứt, đỏ nếu quá hạn). Kéo nhãn sang ngày khác = đổi hạn.
+
+## Task con và checklist
+
+- **Task con** = note task có `parent: "[[Task cha]]"`. Tạo bằng nút + ở mục "Task con" trong panel chi tiết, hoặc chuột phải → "Thêm task con".
+  Task cha hiện tiến độ (thanh % và "2/5" trên card); task con hiện tên task cha phía trên tiêu đề.
+- **Checklist**: viết `- [ ] bước 1` trong note task, card hiện số ô đã tick.
+
+## Task lặp lại
+
+Đặt `repeat` (panel chi tiết → Lặp lại, hoặc chuột phải → Lặp lại…). Khi task được đánh dấu xong, plugin tạo note cho **lần tiếp theo**
+(tên kèm ngày, ví dụ `Ôn flashcard 2026-12-09`), dời `due` / `start` / `end`, bỏ tick checklist; note cũ giữ lại làm lịch sử.
+
+| Giá trị | Nghĩa |
+|---|---|
+| `daily` · `weekly` · `monthly` · `yearly` | Hằng ngày / tuần / tháng / năm |
+| `weekdays` | Thứ 2 – thứ 6 |
+| `every 3 days` · `every 2 weeks` · `every 2 months` | Mỗi N ngày / tuần / tháng |
+| `every mon, thu` (hoặc `every t2, t5`) | Các thứ trong tuần |
+
+Lần tiếp theo luôn rơi vào sau hôm nay: task hằng ngày quá hạn 3 hôm, xong hôm nay → lần sau là ngày mai.
 
 ## Task đã xong: ẩn, lưu trữ, không cần xoá
 
@@ -50,7 +91,7 @@ Note liên quan = link trong task **hoặc** note nào có link tới task. Cả
 | Ribbon / lệnh "Mở Task Hub" | Mở màn hình chính |
 | Board | Kéo card giữa các cột; bấm card để xem chi tiết; double-click để mở note |
 | Lịch | Kéo / kéo dãn sự kiện; quét chọn một khoảng giờ để tạo task mới; kéo vào hàng "cả ngày" = chỉ đặt hạn |
-| Chuột phải vào task (board hoặc lịch) | Mở note / mở bên cạnh, đổi trạng thái, ưu tiên, màu, đặt hạn nhanh, bỏ khung giờ, gắn / tạo note, đổi tên, xoá |
+| Chuột phải vào task (board hoặc lịch) | Mở note / mở bên cạnh, đổi trạng thái, ưu tiên, màu, lặp lại, thêm task con, đặt hạn nhanh, bỏ khung giờ, gắn / tạo note, đổi tên, xoá |
 | Panel chi tiết | Đổi trạng thái, ưu tiên, hạn, giờ; "Gắn note có sẵn"; "Tạo note mới" (tự link vào task) |
 
 ## Phát triển
@@ -77,11 +118,15 @@ npm run build    # type-check + build bản production
 | `src/detail.ts` | Panel chi tiết task |
 | `src/modals.ts` | Hộp nhập tên, hộp chọn note |
 | `src/dates.ts` | Chuyển đổi ngày giờ local ↔ chuỗi |
+| `src/filter.ts` | Bộ lọc, tìm kiếm không dấu |
+| `src/sorting.ts` | Các kiểu sắp xếp card |
+| `src/recurrence.ts` | Đọc quy tắc `repeat`, tính hạn lần tiếp theo |
+| `src/sections.ts` | Đọc / ghi mục "## Mô tả" |
+| `src/taskMenu.ts` | Menu chuột phải |
 
 ## Hướng phát triển tiếp
 
-- Sắp xếp thủ công card trong cột (thứ tự kiểu Linear).
-- Bộ lọc theo project / ưu tiên, ô tìm kiếm.
-- Hiện cả `due` và khung giờ cùng lúc trên lịch.
-- Sub-task, chu kỳ lặp.
-- Đồng bộ Google Calendar (OAuth).
+- Đồng bộ Google Calendar: (1) xem lịch Google qua link iCal, (2) đẩy task lên Google Calendar (OAuth), (3) hai chiều.
+- Một task có nhiều buổi làm (nhiều khung giờ).
+- Hiện trước các lần lặp tương lai trên lịch.
+- Chia board theo project (swimlane).

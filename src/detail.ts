@@ -1,13 +1,17 @@
-import { App, Component, MarkdownRenderer, setIcon } from "obsidian";
-import { shortDate } from "./dates";
+import { App, Component, MarkdownRenderer, Notice, setIcon } from "obsidian";
+import { shortDate, todayStr } from "./dates";
+import { TextPromptModal } from "./modals";
+import { REPEAT_PRESETS, parseRepeat } from "./recurrence";
 import type { TaskStore } from "./taskStore";
 import { LinkDirection, PRIORITIES, Priority, STATUSES, TASK_COLORS, Task, TaskStatus } from "./types";
 
 export interface DetailHandlers {
   onClose(): void;
+  onSelect(path: string): void;
   onOpenPath(path: string): void;
   onLinkExisting(task: Task): void;
   onCreateNote(task: Task): void;
+  onCreateSubtask(task: Task): void;
 }
 
 const DIRECTION_ICON: Record<LinkDirection, { icon: string; label: string }> = {
@@ -19,7 +23,7 @@ const DIRECTION_ICON: Record<LinkDirection, { icon: string; label: string }> = {
 /** Mỗi lần vẽ lại panel thì huỷ component cũ (giải phóng phần markdown đã render). */
 const renderComponents = new WeakMap<HTMLElement, Component>();
 
-/** Panel chi tiết bên phải: sửa status / ưu tiên / lịch, mô tả, xem và gắn note liên quan. */
+/** Panel chi tiết bên phải: thuộc tính, mô tả, task con, note liên quan. */
 export function renderDetail(
   el: HTMLElement,
   task: Task | undefined,
@@ -39,6 +43,14 @@ export function renderDetail(
   const comp = new Component();
   comp.load();
   renderComponents.set(el, comp);
+
+  const parent = task.parent ? store.getTask(task.parent) : undefined;
+  if (parent) {
+    const p = el.createDiv({ cls: "th-detail-parent" });
+    setIcon(p.createSpan({ cls: "th-badge-icon" }), "corner-left-up");
+    const a = p.createEl("a", { text: parent.title, attr: { "aria-label": "Mở task cha" } });
+    a.addEventListener("click", () => h.onSelect(parent.file.path));
+  }
 
   const head = el.createDiv({ cls: "th-detail-head" });
   const title = head.createEl("a", { cls: "th-detail-title", text: task.title });
@@ -60,11 +72,13 @@ export function renderDetail(
   inputField(field("Hạn"), "date", task.due, (v) => store.setSchedule(task, { due: v }));
   inputField(field("Bắt đầu"), "datetime-local", task.start, (v) => store.setSchedule(task, { start: v }));
   inputField(field("Kết thúc"), "datetime-local", task.end, (v) => store.setSchedule(task, { end: v }));
+  repeatField(field("Lặp lại"), task, store, app);
   if (task.completed) field("Xong ngày").createSpan({ text: shortDate(task.completed) });
 
   descriptionSection(el, task, store, app, comp);
+  subtaskSection(el, task, store, h);
 
-  const related = store.getRelated(task.file.path);
+  const related = store.getRelated(task.file.path).filter((r) => !r.isTask);
   el.createEl("h4", { cls: "th-detail-section", text: `Note liên quan (${related.length})` });
   if (related.length === 0) {
     el.createEl("p", {
@@ -77,7 +91,7 @@ export function renderDetail(
       const li = ul.createEl("li");
       const dir = DIRECTION_ICON[r.direction];
       setIcon(li.createSpan({ cls: "th-related-dir", attr: { "aria-label": dir.label } }), dir.icon);
-      const a = li.createEl("a", { text: r.file.basename + (r.isTask ? " (task)" : "") });
+      const a = li.createEl("a", { text: r.file.basename });
       a.addEventListener("click", () => h.onOpenPath(r.file.path));
     }
   }
@@ -85,6 +99,45 @@ export function renderDetail(
   const actions = el.createDiv({ cls: "th-detail-actions" });
   button(actions, "link", "Gắn note có sẵn", () => h.onLinkExisting(task));
   button(actions, "file-plus", "Tạo note mới", () => h.onCreateNote(task));
+}
+
+/** Mục "Task con": tiến độ, tick nhanh, bấm tên để chuyển sang task con. */
+function subtaskSection(el: HTMLElement, task: Task, store: TaskStore, h: DetailHandlers): void {
+  const kids = store.getChildren(task.file.path);
+  const done = kids.filter((k) => k.status === "done").length;
+  const head = el.createDiv({ cls: "th-detail-section-head" });
+  head.createEl("h4", {
+    cls: "th-detail-section",
+    text: kids.length ? `Task con (${done}/${kids.length})` : "Task con",
+  });
+  const add = head.createEl("button", { cls: "clickable-icon", attr: { "aria-label": "Thêm task con" } });
+  setIcon(add, "plus");
+  add.addEventListener("click", () => h.onCreateSubtask(task));
+
+  if (kids.length === 0) {
+    el.createEl("p", { cls: "th-muted", text: "Chia task lớn thành các task con, mỗi task con là một note riêng." });
+    return;
+  }
+  const bar = el.createDiv({ cls: "th-progress" });
+  bar.createDiv({ cls: "th-progress-fill" }).style.width = `${Math.round((done / kids.length) * 100)}%`;
+
+  const today = todayStr();
+  const ul = el.createEl("ul", { cls: "th-subtasks" });
+  for (const k of kids) {
+    const li = ul.createEl("li", { cls: `th-status-${k.status}` });
+    const check = li.createSpan({
+      cls: `th-sub-check th-sub-check-${k.status}`,
+      attr: { "aria-label": k.status === "done" ? "Đánh dấu chưa làm" : "Đánh dấu đã xong" },
+    });
+    if (k.status === "done") setIcon(check, "check");
+    check.addEventListener("click", () => void store.setStatus(k, k.status === "done" ? "todo" : "done"));
+    const a = li.createEl("a", { cls: "th-sub-title", text: k.title });
+    a.addEventListener("click", () => h.onSelect(k.file.path));
+    if (k.due && k.status !== "done") {
+      const due = li.createSpan({ cls: "th-sub-due", text: shortDate(k.due) });
+      if (k.due < today) due.addClass("is-overdue");
+    }
+  }
 }
 
 /** Mục "Mô tả": hiện markdown đã render; bấm bút chì (hoặc chỗ trống) để sửa ngay trong panel. */
@@ -116,7 +169,10 @@ function descriptionSection(el: HTMLElement, task: Task, store: TaskStore, app: 
     el.dataset.editing = "1";
     box.empty();
     box.addClass("is-editing");
-    const ta = box.createEl("textarea", { cls: "th-desc-input", attr: { placeholder: "Mô tả task (hỗ trợ markdown)..." } });
+    const ta = box.createEl("textarea", {
+      cls: "th-desc-input",
+      attr: { placeholder: "Mô tả task (hỗ trợ markdown, checklist - [ ] ...)" },
+    });
     ta.value = current;
     const fit = () => {
       ta.style.height = "auto";
@@ -162,6 +218,43 @@ function descriptionSection(el: HTMLElement, task: Task, store: TaskStore, app: 
   });
 
   void showView();
+}
+
+const CUSTOM_REPEAT = "__custom__";
+
+/** Chọn quy tắc lặp; "Tuỳ chỉnh…" cho phép gõ, ví dụ "every 2 weeks", "every mon, thu". */
+function repeatField(row: HTMLElement, task: Task, store: TaskStore, app: App): void {
+  const sel = row.createEl("select", { cls: "dropdown" });
+  sel.createEl("option", { value: "", text: "Không lặp" });
+  for (const p of REPEAT_PRESETS) sel.createEl("option", { value: p.value, text: p.label });
+  const current = task.repeat?.toLowerCase() ?? "";
+  if (current && !REPEAT_PRESETS.some((p) => p.value === current)) {
+    sel.createEl("option", { value: current, text: `Tuỳ chỉnh: ${task.repeat}` });
+  }
+  sel.createEl("option", { value: CUSTOM_REPEAT, text: "Tuỳ chỉnh…" });
+  sel.value = current;
+  if (task.repeat && !parseRepeat(task.repeat)) sel.addClass("is-invalid");
+
+  sel.addEventListener("change", () => {
+    if (sel.value !== CUSTOM_REPEAT) {
+      void store.setRepeat(task, sel.value || null);
+      return;
+    }
+    sel.value = current;
+    new TextPromptModal(
+      app,
+      "Quy tắc lặp",
+      "every 2 weeks · every mon, thu · every 3 days",
+      (v) => {
+        if (!parseRepeat(v)) {
+          new Notice(`Không hiểu "${v}". Ví dụ: daily, weekly, every 2 weeks, every mon, thu`);
+          return;
+        }
+        void store.setRepeat(task, v.trim());
+      },
+      { initial: task.repeat ?? "", submitText: "Lưu" },
+    ).open();
+  });
 }
 
 function selectField<T extends string>(

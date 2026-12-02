@@ -461,3 +461,134 @@
 }
 .th-swatch-btn:hover { background: var(--background-modifier-hover); }
 .th-swatch-btn.is-active { border-color: var(--text-normal); }
+
+/* ===== Thanh lọc ===== */
+.th-filterbar {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px;
+  padding: 6px 12px;
+  border-bottom: 1px solid var(--background-modifier-border);
+  font-size: var(--font-ui-small);
+}
+.th-filterbar select { font-size: var(--font-ui-small); height: auto; padding-top: 3px; padding-bottom: 3px; }
+.th-search {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  padding: 0 8px;
+  border: 1px solid var(--background-modifier-border);
+  border-radius: 6px;
+  background: var(--background-primary);
+  min-width: 180px;
+}
+.th-search-icon { display: inline-flex; color: var(--text-faint); }
+.th-search-icon svg { width: 14px; height: 14px; }
+.th-search input {
+  border: none;
+  background: transparent;
+  box-shadow: none;
+  padding: 3px 0;
+  font-size: var(--font-ui-small);
+  width: 100%;
+}
+.th-search input:focus { box-shadow: none; }
+.th-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 3px 10px;
+  height: auto;
+  border-radius: 999px;
+  font-size: var(--font-ui-small);
+  background: transparent;
+  box-shadow: none;
+  border: 1px solid var(--background-modifier-border);
+}
+.th-chip.is-active {
+  border-color: var(--color-red);
+  color: var(--color-red);
+  background: color-mix(in srgb, var(--color-red) 12%, transparent);
+}
+.th-count { color: var(--text-faint); }
+.th-sort { display: inline-flex; align-items: center; gap: 6px; }
+
+/* ===== Kéo thả thủ công ===== */
+.th-drop-indicator {
+  height: 3px;
+  margin: -1px 2px;
+  border-radius: 2px;
+  background: var(--interactive-accent);
+  pointer-events: none;
+}
+
+/* ===== Card: task cha, tiến độ, lặp ===== */
+.th-card-parent {
+  display: flex;
+  align-items: center;
+  gap: 3px;
+  margin-bottom: 2px;
+  font-size: var(--font-ui-smaller);
+  color: var(--text-faint);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.th-card-parent .th-badge-icon svg { width: 11px; height: 11px; }
+.th-badge.th-complete { color: var(--th-done); }
+.th-badge.th-repeat { padding: 1px 4px; color: var(--text-accent); }
+.th-badge.th-repeat span:empty { display: none; }
+
+/* ===== Panel chi tiết: task cha, task con, lặp ===== */
+.th-detail-parent {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  margin-bottom: 4px;
+  font-size: var(--font-ui-smaller);
+  color: var(--text-muted);
+}
+.th-detail-parent a { cursor: pointer; color: var(--text-muted); }
+.th-detail-parent a:hover { color: var(--text-normal); }
+.th-field select.is-invalid { border-color: var(--color-red); }
+
+.th-progress {
+  height: 4px;
+  border-radius: 2px;
+  background: var(--background-modifier-border);
+  overflow: hidden;
+  margin: 6px 0;
+}
+.th-progress-fill { height: 100%; background: var(--th-done); transition: width 200ms ease; }
+.th-subtasks { list-style: none; padding: 0; margin: 0; }
+.th-subtasks li { display: flex; align-items: center; gap: 8px; padding: 3px 0; font-size: var(--font-ui-small); }
+.th-sub-title { flex: 1; cursor: pointer; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.th-subtasks li.th-status-done .th-sub-title { color: var(--text-muted); text-decoration: line-through; }
+.th-sub-due { font-size: var(--font-ui-smaller); color: var(--text-faint); }
+.th-sub-due.is-overdue { color: var(--color-red); font-weight: 600; }
+.th-sub-check {
+  flex-shrink: 0;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 15px;
+  height: 15px;
+  border-radius: 50%;
+  border: 1.5px solid var(--text-muted);
+  cursor: pointer;
+}
+.th-sub-check:hover { border-color: var(--th-done); }
+.th-sub-check-in-progress { border-color: var(--th-in-progress); background: linear-gradient(90deg, var(--th-in-progress) 50%, transparent 50%); }
+.th-sub-check-done { border-color: var(--th-done); background: var(--th-done); }
+.th-sub-check svg { width: 11px; height: 11px; color: var(--background-primary); stroke-width: 4; }
+
+/* ===== Lịch: nhãn hạn chót (task có cả khung giờ lẫn hạn) ===== */
+.th-calendar .fc-event.th-ev-deadline {
+  background: transparent;
+  border: 1px dashed var(--th-ev-color);
+  border-left: 3px solid var(--th-ev-color);
+}
+.th-calendar .fc-event.th-ev-deadline.is-overdue { --th-ev-color: var(--color-red); }
+.th-ev-deadline-icon { display: inline-flex; color: var(--th-ev-color); flex-shrink: 0; }
+.th-ev-deadline-icon svg { width: 12px; height: 12px; }

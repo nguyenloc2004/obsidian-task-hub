@@ -1,8 +1,11 @@
-import { App, Events, Plugin, TFile, debounce, normalizePath } from "obsidian";
-import { parseDate, parseDateTime, toDateStr, toDateTimeStr, todayStr } from "./dates";
+import { App, Events, Notice, Plugin, TFile, debounce, normalizePath } from "obsidian";
+import { addDays, parseDate, parseDateTime, shortDate, toDateStr, toDateTimeStr, todayStr } from "./dates";
+import { daysBetween, nextDue, parseRepeat } from "./recurrence";
 import { readSection, writeSection } from "./sections";
 import type { TaskHubSettings } from "./settings";
+import { byDue } from "./sorting";
 import {
+  Checklist,
   LinkDirection,
   NewTaskInit,
   PRIORITIES,
@@ -32,13 +35,16 @@ const STATUS_ALIASES: Record<string, TaskStatus> = {
   "đã xong": "done",
 };
 
+const STATUS_RANK: Record<TaskStatus, number> = { "in-progress": 0, todo: 1, done: 2 };
+
 /**
- * Giữ danh sách task + note liên quan của từng task, đọc từ metadataCache của Obsidian.
+ * Giữ danh sách task + note liên quan + task con, đọc từ metadataCache của Obsidian.
  * Phát sự kiện "changed" mỗi khi dữ liệu được tính lại.
  */
 export class TaskStore extends Events {
   private tasks = new Map<string, Task>();
   private related = new Map<string, RelatedNote[]>();
+  private children = new Map<string, Task[]>();
 
   /** Gom nhiều thay đổi liên tiếp thành một lần tính lại. */
   readonly scheduleRebuild = debounce(() => this.rebuild(), 150, true);
@@ -93,17 +99,31 @@ export class TaskStore extends Events {
     return this.related.get(path) ?? [];
   }
 
+  /** Task con: các task có `parent` trỏ tới task này. Đang làm → chưa làm → đã xong. */
+  getChildren(path: string): Task[] {
+    return this.children.get(path) ?? [];
+  }
+
+  /** Danh sách project đang có (để làm bộ lọc). */
+  getProjects(): string[] {
+    const set = new Set<string>();
+    for (const t of this.tasks.values()) if (t.project) set.add(t.project);
+    return [...set].sort((a, b) => a.localeCompare(b));
+  }
+
   rebuild(): void {
     this.tasks.clear();
     for (const file of this.app.vault.getMarkdownFiles()) {
       if (this.isTaskFile(file)) this.tasks.set(file.path, this.parse(file));
     }
     this.buildRelated();
+    this.buildChildren();
     this.trigger("changed");
   }
 
   private parse(file: TFile): Task {
-    const fm = this.app.metadataCache.getFileCache(file)?.frontmatter ?? {};
+    const cache = this.app.metadataCache.getFileCache(file);
+    const fm = cache?.frontmatter ?? {};
     const status = STATUS_ALIASES[String(fm.status ?? "").trim().toLowerCase()] ?? "todo";
     const prRaw = String(fm.priority ?? "").trim().toLowerCase();
     const priority = (PRIORITIES.some((p) => p.id === prRaw) ? prRaw : "none") as Priority;
@@ -112,6 +132,15 @@ export class TaskStore extends Events {
     if (typeof fm.project === "string" && fm.project.trim()) {
       // "[[AI20K|Khoá AI]]" → "Khoá AI"; "[[AI20K]]" → "AI20K"
       project = fm.project.replace(/^\[\[|\]\]$/g, "").split("|").pop() ?? null;
+    }
+
+    const orderNum = typeof fm.order === "number" ? fm.order : Number(fm.order);
+    const order = fm.order !== undefined && fm.order !== null && fm.order !== "" && Number.isFinite(orderNum) ? orderNum : null;
+
+    let checklist: Checklist | null = null;
+    const boxes = (cache?.listItems ?? []).filter((li) => li.task !== undefined);
+    if (boxes.length > 0) {
+      checklist = { done: boxes.filter((li) => li.task !== " ").length, total: boxes.length };
     }
 
     return {
@@ -125,7 +154,19 @@ export class TaskStore extends Events {
       project,
       color: TASK_COLORS.find((c) => c.id === String(fm.color ?? "").trim().toLowerCase())?.id ?? null,
       completed: status === "done" ? (parseDate(fm.completed) ?? toDateStr(new Date(file.stat.mtime))) : null,
+      order,
+      parent: this.resolveLink(fm.parent, file),
+      repeat: typeof fm.repeat === "string" && fm.repeat.trim() ? fm.repeat.trim() : null,
+      checklist,
     };
+  }
+
+  /** "[[Tên note|alias]]" trong frontmatter → đường dẫn file mà link trỏ tới. */
+  private resolveLink(v: unknown, from: TFile): string | null {
+    if (typeof v !== "string") return null;
+    const linkpath = v.trim().replace(/^\[\[|\]\]$/g, "").split("|")[0].split("#")[0].trim();
+    if (!linkpath) return null;
+    return this.app.metadataCache.getFirstLinkpathDest(linkpath, from.path)?.path ?? null;
   }
 
   /** Note liên quan = note mà task link tới + note link tới task (backlink). */
@@ -160,25 +201,130 @@ export class TaskStore extends Events {
     }
   }
 
+  private buildChildren(): void {
+    this.children.clear();
+    for (const t of this.tasks.values()) {
+      if (!t.parent || t.parent === t.file.path || !this.tasks.has(t.parent)) continue;
+      let list = this.children.get(t.parent);
+      if (!list) this.children.set(t.parent, (list = []));
+      list.push(t);
+    }
+    for (const list of this.children.values()) {
+      list.sort((a, b) => STATUS_RANK[a.status] - STATUS_RANK[b.status] || byDue(a, b));
+    }
+  }
+
   // ---------- Ghi ----------
   // Sửa frontmatter qua processFrontMatter để không đụng phần nội dung note.
 
-  /** Chuyển sang "Đã xong" thì ghi ngày xong; chuyển ngược lại thì xoá. */
+  /**
+   * Chuyển sang "Đã xong" thì ghi ngày xong; chuyển ngược lại thì xoá.
+   * Task có `repeat`: khi xong sẽ tạo note cho lần tiếp theo, quy tắc lặp chuyển sang note mới.
+   */
   async setStatus(task: Task, status: TaskStatus): Promise<void> {
+    let repeatMoved = false;
+    if (status === "done" && task.status !== "done" && task.repeat) {
+      const next = await this.createNextOccurrence(task);
+      if (next) {
+        repeatMoved = true;
+        new Notice(`Task lặp lại: đã tạo lần tiếp theo, hạn ${shortDate(next)}`);
+      } else {
+        new Notice(`Không hiểu quy tắc lặp "${task.repeat}", chưa tạo lần tiếp theo.`);
+      }
+    }
     await this.app.fileManager.processFrontMatter(task.file, (fm) => {
       fm.status = status;
       if (status === "done") {
         if (!parseDate(fm.completed)) fm.completed = todayStr();
+        if (repeatMoved) delete fm.repeat;
       } else {
         delete fm.completed;
       }
     });
   }
 
+  /** Tạo note cho lần lặp tiếp theo; trả về hạn mới (YYYY-MM-DD) hoặc null nếu quy tắc không hợp lệ. */
+  private async createNextOccurrence(task: Task): Promise<string | null> {
+    const rule = parseRepeat(task.repeat);
+    if (!rule) return null;
+    const today = todayStr();
+    const anchor = task.due ?? task.start?.slice(0, 10) ?? today;
+    const next = nextDue(rule, anchor, today);
+    const delta = daysBetween(anchor, next);
+    const shift = (dt: string | null) => (dt ? `${addDays(dt.slice(0, 10), delta)}${dt.slice(10)}` : null);
+
+    const base = task.title.replace(/\s+\d{4}-\d{2}-\d{2}$/, "");
+    const folder = task.file.parent && task.file.parent.path !== "/" ? task.file.parent.path : this.folder;
+    const path = this.uniquePath(folder, `${base} ${next}`, base);
+
+    // Chép nguyên note (mô tả, note liên quan...), bỏ tick các ô checklist.
+    const data = await this.app.vault.read(task.file);
+    const file = await this.app.vault.create(path, data.replace(/^(\s*[-*+]\s+)\[[^\] ]\]/gm, "$1[ ]"));
+    await this.app.fileManager.processFrontMatter(file, (fm) => {
+      fm.status = "todo";
+      delete fm.completed;
+      delete fm.order;
+      if (task.due) fm.due = next;
+      const start = shift(task.start);
+      const end = shift(task.end);
+      if (start) fm.start = start;
+      if (end) fm.end = end;
+      fm.created = toDateTimeStr(new Date()).replace("T", " ");
+    });
+    return next;
+  }
+
   async setPriority(task: Task, priority: Priority): Promise<void> {
     await this.app.fileManager.processFrontMatter(task.file, (fm) => {
       fm.priority = priority;
     });
+  }
+
+  async setRepeat(task: Task, repeat: string | null): Promise<void> {
+    await this.app.fileManager.processFrontMatter(task.file, (fm) => {
+      if (repeat) fm.repeat = repeat;
+      else delete fm.repeat;
+    });
+  }
+
+  async setOrder(task: Task, order: number): Promise<void> {
+    await this.app.fileManager.processFrontMatter(task.file, (fm) => {
+      fm.order = Math.round(order * 1000) / 1000;
+    });
+  }
+
+  /**
+   * Thả task vào một cột. `columnPaths` = thứ tự các card trong cột sau khi thả (gồm task vừa kéo).
+   * Sắp xếp thủ công: chỉ ghi `order` cho task vừa kéo (= trung bình của 2 card kề bên);
+   * nếu card kề bên chưa có order hoặc hết chỗ chen thì đánh số lại cả cột.
+   */
+  async placeTask(task: Task, status: TaskStatus, columnPaths: string[], manual: boolean): Promise<void> {
+    if (task.status !== status) await this.setStatus(task, status);
+    if (!manual) return;
+    const idx = columnPaths.indexOf(task.file.path);
+    if (idx === -1) return;
+
+    const orderAt = (i: number) => this.tasks.get(columnPaths[i])?.order ?? null;
+    const hasPrev = idx > 0;
+    const hasNext = idx < columnPaths.length - 1;
+    const prev = hasPrev ? orderAt(idx - 1) : null;
+    const next = hasNext ? orderAt(idx + 1) : null;
+
+    let order: number | null = null;
+    if (!hasPrev && !hasNext) order = task.order ?? 1000;
+    else if (!hasPrev) order = next !== null ? next - 1000 : null;
+    else if (!hasNext) order = prev !== null ? prev + 1000 : null;
+    else if (prev !== null && next !== null && next - prev > 0.01) order = (prev + next) / 2;
+
+    if (order !== null) {
+      if (order !== task.order) await this.setOrder(task, order);
+      return;
+    }
+    for (let i = 0; i < columnPaths.length; i++) {
+      const t = this.tasks.get(columnPaths[i]);
+      const o = (i + 1) * 1000;
+      if (t && t.order !== o) await this.setOrder(t, o);
+    }
   }
 
   async getDescription(task: Task): Promise<string> {
@@ -211,9 +357,14 @@ export class TaskStore extends Events {
     await this.ensureFolder(this.folder);
     const path = this.uniquePath(this.folder, title, "Task mới");
     const lines = ["---", `status: ${init.status ?? "todo"}`, "priority: none"];
+    if (init.parent) {
+      const link = this.app.metadataCache.fileToLinktext(init.parent, path, true);
+      lines.push(`parent: "[[${link}]]"`);
+    }
     if (init.due) lines.push(`due: ${init.due}`);
     if (init.start) lines.push(`start: ${init.start}`);
     if (init.end) lines.push(`end: ${init.end}`);
+    if (init.repeat) lines.push(`repeat: ${init.repeat}`);
     lines.push(`created: ${toDateTimeStr(new Date()).replace("T", " ")}`, "---", "");
     lines.push(DESCRIPTION_HEADING, "", "", RELATED_HEADING, "");
     return this.app.vault.create(path, lines.join("\n"));

@@ -4,10 +4,10 @@ import dayGridPlugin from "@fullcalendar/daygrid";
 import interactionPlugin, { EventResizeDoneArg } from "@fullcalendar/interaction";
 import timeGridPlugin from "@fullcalendar/timegrid";
 import { setIcon } from "obsidian";
-import { WEEKDAY_LONG, WEEKDAY_SHORT, addMinutes, toDateStr, toDateTimeStr } from "./dates";
+import { WEEKDAY_LONG, WEEKDAY_SHORT, addMinutes, toDateStr, toDateTimeStr, todayStr } from "./dates";
 import type { TaskHubSettings } from "./settings";
 import type { TaskStore } from "./taskStore";
-import type { Priority, Schedule, TaskStatus } from "./types";
+import type { Priority, Schedule, Task, TaskStatus } from "./types";
 
 export interface CalendarHandlers {
   onSelect(path: string): void;
@@ -18,11 +18,13 @@ export interface CalendarHandlers {
   onToggleDone(path: string): void;
 }
 
-const STATUS_LABEL: Record<TaskStatus, string> = {
-  todo: "Chưa làm. Bấm để đánh dấu đã xong",
-  "in-progress": "Đang làm. Bấm để đánh dấu đã xong",
-  done: "Đã xong. Bấm để đánh dấu chưa làm",
-};
+/**
+ * Mỗi task sinh ra 1–2 sự kiện:
+ * - "block": khung giờ làm (start/end) trên lưới giờ.
+ * - "due": task chỉ có hạn → nằm ở hàng "Cả ngày".
+ * - "deadline": task có cả khung giờ lẫn hạn → thêm nhãn ⚑ ở hàng "Cả ngày" của ngày hạn.
+ */
+type EventKind = "block" | "due" | "deadline";
 
 type CalView = "timeGridDay" | "timeGridWeek" | "dayGridMonth";
 const VIEWS: [CalView, string][] = [
@@ -31,10 +33,14 @@ const VIEWS: [CalView, string][] = [
   ["dayGridMonth", "Tháng"],
 ];
 
+const STATUS_LABEL: Record<TaskStatus, string> = {
+  todo: "Chưa làm. Bấm để đánh dấu đã xong",
+  "in-progress": "Đang làm. Bấm để đánh dấu đã xong",
+  done: "Đã xong. Bấm để đánh dấu chưa làm",
+};
+
 /**
  * Lịch kiểu Google Calendar (ngày / tuần / tháng) dựa trên FullCalendar.
- * - Task có `start` → khối giờ trong lưới giờ.
- * - Task chỉ có `due` → hiện ở hàng "Cả ngày" của ngày đến hạn.
  * Kéo thả / kéo dãn sự kiện sẽ ghi lại vào frontmatter của task.
  * Thanh điều hướng tự vẽ (không dùng toolbar của FullCalendar) để hợp giao diện Obsidian.
  */
@@ -49,6 +55,8 @@ export class TaskCalendar {
     private el: HTMLElement,
     private store: TaskStore,
     private getSettings: () => TaskHubSettings,
+    /** Task đang hiện (đã qua bộ lọc). */
+    private getTasks: () => Task[],
     private h: CalendarHandlers,
   ) {}
 
@@ -142,42 +150,34 @@ export class TaskCalendar {
         return { domNodes: [wrap] };
       },
       eventContent: (arg) => {
+        const props = arg.event.extendedProps as { path: string; kind: EventKind; status: TaskStatus; priority: Priority };
         const wrap = document.createElement("div");
         wrap.className = "th-ev";
         const title = wrap.createDiv({ cls: "th-ev-title" });
-        const status = arg.event.extendedProps.status as TaskStatus;
-        const check = title.createSpan({
-          cls: `th-ev-check th-ev-check-${status}`,
-          attr: { "aria-label": STATUS_LABEL[status], role: "checkbox", "aria-checked": String(status === "done") },
-        });
-        if (status === "done") setIcon(check, "check");
-        // Chặn để bấm vào ô không bị hiểu là bấm sự kiện hoặc bắt đầu kéo.
-        for (const type of ["mousedown", "touchstart", "pointerdown"] as const) {
-          check.addEventListener(type, (e) => e.stopPropagation());
+
+        if (props.kind === "deadline") {
+          setIcon(title.createSpan({ cls: "th-ev-deadline-icon", attr: { "aria-label": "Hạn chót" } }), "flag");
+        } else {
+          this.renderCheck(title, props.path, props.status);
         }
-        check.addEventListener("click", (e) => {
-          e.preventDefault();
-          e.stopPropagation();
-          this.h.onToggleDone(arg.event.id);
-        });
-        const priority = arg.event.extendedProps.priority as Priority;
-        if (priority === "urgent" || priority === "high") {
-          title.createSpan({ cls: `th-ev-flag th-ev-flag-${priority}`, text: "!" });
+        if (props.priority === "urgent" || props.priority === "high") {
+          title.createSpan({ cls: `th-ev-flag th-ev-flag-${props.priority}`, text: "!" });
         }
         title.createSpan({ text: arg.event.title });
-        if (!arg.event.allDay && arg.timeText) wrap.createDiv({ cls: "th-ev-time", text: arg.timeText });
+        if (props.kind === "block" && arg.timeText) wrap.createDiv({ cls: "th-ev-time", text: arg.timeText });
         return { domNodes: [wrap] };
       },
 
       events: (_info, success) => success(this.buildEvents()),
       eventDrop: (arg) => void this.onMoved(arg),
       eventResize: (arg) => void this.onMoved(arg),
-      eventClick: (arg) => this.h.onSelect(arg.event.id),
+      eventClick: (arg) => this.h.onSelect(arg.event.extendedProps.path as string),
       eventDidMount: (info) => {
-        info.el.addEventListener("dblclick", () => this.h.onOpen(info.event.id));
+        const path = info.event.extendedProps.path as string;
+        info.el.addEventListener("dblclick", () => this.h.onOpen(path));
         info.el.addEventListener("contextmenu", (e) => {
           e.preventDefault();
-          this.h.onContextMenu(e, info.event.id);
+          this.h.onContextMenu(e, path);
         });
       },
       select: (arg) => {
@@ -190,36 +190,89 @@ export class TaskCalendar {
     });
   }
 
+  /** Ô tròn trạng thái, bấm để đánh dấu xong / chưa làm. */
+  private renderCheck(parent: HTMLElement, path: string, status: TaskStatus): void {
+    const check = parent.createSpan({
+      cls: `th-ev-check th-ev-check-${status}`,
+      attr: { "aria-label": STATUS_LABEL[status], role: "checkbox", "aria-checked": String(status === "done") },
+    });
+    if (status === "done") setIcon(check, "check");
+    // Chặn để bấm vào ô không bị hiểu là bấm sự kiện hoặc bắt đầu kéo.
+    for (const type of ["mousedown", "touchstart", "pointerdown"] as const) {
+      check.addEventListener(type, (e) => e.stopPropagation());
+    }
+    check.addEventListener("click", (e) => {
+      e.preventDefault();
+      e.stopPropagation();
+      this.h.onToggleDone(path);
+    });
+  }
+
   private buildEvents(): EventInput[] {
     const minutes = this.getSettings().defaultEventMinutes;
-    return this.store.getTasks().flatMap((t): EventInput[] => {
-      const base = {
-        id: t.file.path,
-        title: t.title,
-        classNames: [
-          `th-ev-status-${t.status}`,
-          `th-ev-priority-${t.priority}`,
-          ...(t.color ? [`th-color-${t.color}`] : []),
-        ],
-        extendedProps: { priority: t.priority, status: t.status },
-      };
+    const today = todayStr();
+    return this.getTasks().flatMap((t): EventInput[] => {
+      const classNames = [
+        `th-ev-status-${t.status}`,
+        `th-ev-priority-${t.priority}`,
+        ...(t.color ? [`th-color-${t.color}`] : []),
+      ];
+      const props = (kind: EventKind) => ({ path: t.file.path, kind, status: t.status, priority: t.priority });
+      const events: EventInput[] = [];
+
       if (t.start) {
-        return [{ ...base, start: t.start, end: t.end ?? addMinutes(t.start, minutes), allDay: false }];
+        events.push({
+          id: `block:${t.file.path}`,
+          title: t.title,
+          start: t.start,
+          end: t.end ?? addMinutes(t.start, minutes),
+          allDay: false,
+          classNames,
+          extendedProps: props("block"),
+        });
+        if (t.due) {
+          const overdue = t.due < today && t.status !== "done";
+          events.push({
+            id: `deadline:${t.file.path}`,
+            title: t.title,
+            start: t.due,
+            allDay: true,
+            durationEditable: false,
+            classNames: [...classNames, "th-ev-deadline", ...(overdue ? ["is-overdue"] : [])],
+            extendedProps: props("deadline"),
+          });
+        }
+      } else if (t.due) {
+        events.push({
+          id: `due:${t.file.path}`,
+          title: t.title,
+          start: t.due,
+          allDay: true,
+          classNames,
+          extendedProps: props("due"),
+        });
       }
-      if (t.due) return [{ ...base, start: t.due, allDay: true }];
-      return [];
+      return events;
     });
   }
 
   private async onMoved(arg: EventDropArg | EventResizeDoneArg): Promise<void> {
     const ev = arg.event;
-    const task = this.store.getTask(ev.id);
+    const { path, kind } = ev.extendedProps as { path: string; kind: EventKind };
+    const task = this.store.getTask(path);
     if (!task || !ev.start) {
       arg.revert();
       return;
     }
     try {
-      if (ev.allDay) {
+      if (kind === "deadline") {
+        // Nhãn hạn chỉ đổi ngày hạn; không cho kéo vào lưới giờ.
+        if (!ev.allDay) {
+          arg.revert();
+          return;
+        }
+        await this.store.setSchedule(task, { due: toDateStr(ev.start) });
+      } else if (ev.allDay) {
         // Kéo vào hàng "Cả ngày" → đổi hạn, bỏ khung giờ.
         await this.store.setSchedule(task, { due: toDateStr(ev.start), start: null, end: null });
       } else {

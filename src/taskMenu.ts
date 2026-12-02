@@ -1,6 +1,7 @@
 import { App, Menu, MenuPositionDef } from "obsidian";
 import { addDays, nextMonday, todayStr } from "./dates";
 import { ConfirmModal, TextPromptModal } from "./modals";
+import { REPEAT_PRESETS, describeRepeat } from "./recurrence";
 import type { TaskStore } from "./taskStore";
 import { PRIORITIES, STATUSES, TASK_COLORS, Task, TaskStatus } from "./types";
 
@@ -9,6 +10,7 @@ export interface TaskMenuHandlers {
   open(path: string, where: "tab" | "split"): void;
   linkExisting(task: Task): void;
   createNote(task: Task): void;
+  createSubtask(task: Task): void;
 }
 
 const STATUS_ICON: Record<TaskStatus, string> = {
@@ -41,6 +43,7 @@ export function showTaskMenu(evt: MouseEvent, app: App, store: TaskStore, task: 
   menu.addSeparator();
   menu.addItem((i) => i.setTitle("Ưu tiên…").setIcon("flag").onClick(() => later(() => priorityMenu(pos, store, task))));
   menu.addItem((i) => i.setTitle("Màu…").setIcon("palette").onClick(() => later(() => colorMenu(pos, store, task))));
+  menu.addItem((i) => i.setTitle("Lặp lại…").setIcon("repeat").onClick(() => later(() => repeatMenu(pos, store, task))));
   menu.addItem((i) => i.setTitle("Đặt hạn…").setIcon("calendar").onClick(() => later(() => dueMenu(pos, store, task, h))));
   if (task.start) {
     menu.addItem((i) =>
@@ -51,6 +54,7 @@ export function showTaskMenu(evt: MouseEvent, app: App, store: TaskStore, task: 
   menu.addSeparator();
   menu.addItem((i) => i.setTitle("Gắn note có sẵn").setIcon("link").onClick(() => h.linkExisting(task)));
   menu.addItem((i) => i.setTitle("Tạo note mới cho task").setIcon("file-plus").onClick(() => h.createNote(task)));
+  menu.addItem((i) => i.setTitle("Thêm task con").setIcon("list-tree").onClick(() => h.createSubtask(task)));
 
   menu.addSeparator();
   menu.addItem((i) =>
@@ -126,6 +130,29 @@ function colorMenu(pos: MenuPositionDef, store: TaskStore, task: Task): void {
         .setChecked(task.color === c.id)
         .onClick(() => void store.setColor(task, c.id)),
     );
+  }
+  menu.showAtPosition(pos);
+}
+
+function repeatMenu(pos: MenuPositionDef, store: TaskStore, task: Task): void {
+  const current = task.repeat?.toLowerCase() ?? null;
+  const menu = new Menu();
+  menu.addItem((i) =>
+    i.setTitle("Không lặp").setChecked(current === null).onClick(() => void store.setRepeat(task, null)),
+  );
+  menu.addSeparator();
+  for (const p of REPEAT_PRESETS) {
+    menu.addItem((i) =>
+      i
+        .setTitle(p.label)
+        .setIcon("repeat")
+        .setChecked(current === p.value)
+        .onClick(() => void store.setRepeat(task, p.value)),
+    );
+  }
+  if (current && !REPEAT_PRESETS.some((p) => p.value === current)) {
+    menu.addSeparator();
+    menu.addItem((i) => i.setTitle(`Tuỳ chỉnh: ${describeRepeat(task.repeat ?? "")}`).setChecked(true).setDisabled(true));
   }
   menu.showAtPosition(pos);
 }

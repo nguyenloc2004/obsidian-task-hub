@@ -31,6 +31,12 @@ export const TASK_COLORS: { id: TaskColor; label: string }[] = [
   { id: "pink", label: "Hồng" },
 ];
 
+/** Số ô checklist "- [ ]" / "- [x]" trong note task. */
+export interface Checklist {
+  done: number;
+  total: number;
+}
+
 /** Một task = một note trong thư mục task, thông tin nằm ở frontmatter. */
 export interface Task {
   file: TFile;
@@ -47,6 +53,13 @@ export interface Task {
   completed: string | null;
   /** Màu tự chọn; null = màu theo trạng thái. */
   color: TaskColor | null;
+  /** Thứ tự kéo thả trong cột (sắp xếp thủ công). */
+  order: number | null;
+  /** Đường dẫn task cha (property `parent` trỏ tới một task khác). */
+  parent: string | null;
+  /** Quy tắc lặp (property `repeat`), xem recurrence.ts. */
+  repeat: string | null;
+  checklist: Checklist | null;
 }
 
 /** out: task link tới note; in: note link tới task; both: cả hai. */
@@ -67,4 +80,7 @@ export interface Schedule {
 
 export interface NewTaskInit extends Schedule {
   status?: TaskStatus;
+  /** Task cha (tạo task con). */
+  parent?: TFile;
+  repeat?: string;
 }
