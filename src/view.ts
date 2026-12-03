@@ -1,9 +1,9 @@
-import { ItemView, TFile, ViewStateResult, WorkspaceLeaf, debounce, setIcon } from "obsidian";
+import { HoverParent, HoverPopover, ItemView, TFile, ViewStateResult, WorkspaceLeaf, debounce, setIcon } from "obsidian";
 import { renderBoard } from "./board";
-import { TaskCalendar } from "./calendar";
+import { NotesMode, TaskCalendar } from "./calendar";
 import { todayStr } from "./dates";
 import { renderDetail } from "./detail";
-import { EMPTY_FILTER, TaskFilter, isFilterActive, matchTask } from "./filter";
+import { EMPTY_FILTER, TaskFilter, fold, isFilterActive, matchTask } from "./filter";
 import type TaskHubPlugin from "./main";
 import { ConfirmModal, NoteSuggestModal, TextPromptModal } from "./modals";
 import { SORT_LABELS, SortMode } from "./sorting";
@@ -18,12 +18,20 @@ interface HubViewState {
   mode?: Mode;
   filter?: Partial<TaskFilter>;
   sortMode?: SortMode;
+  notesMode?: NotesMode;
 }
 
 /** Màn hình chính: thanh công cụ + thanh lọc + (board | lịch) + panel chi tiết task. */
-export class TaskHubView extends ItemView {
+export class TaskHubView extends ItemView implements HoverParent {
+  hoverPopover: HoverPopover | null = null;
+  private notesMode: NotesMode = "compact";
   private mode: Mode;
-  private selected: string | null = null;
+  /**
+   * Task đang chọn: giữ theo id để đổi tên / lưu trữ vẫn không mất chọn.
+   * `selectedPath` dùng tạm cho task vừa tạo, khi plugin chưa đọc được id của nó.
+   */
+  private selectedId: string | null = null;
+  private selectedPath: string | null = null;
   private showAllDone = false;
   private filter: TaskFilter = { ...EMPTY_FILTER };
   private sortMode: SortMode = "manual";
@@ -67,7 +75,7 @@ export class TaskHubView extends ItemView {
   }
 
   getState(): Record<string, unknown> {
-    return { ...super.getState(), mode: this.mode, filter: this.filter, sortMode: this.sortMode };
+    return { ...super.getState(), mode: this.mode, filter: this.filter, sortMode: this.sortMode, notesMode: this.notesMode };
   }
 
   async setState(state: unknown, result: ViewStateResult): Promise<void> {
@@ -75,6 +83,7 @@ export class TaskHubView extends ItemView {
     if (s.mode === "board" || s.mode === "calendar") this.mode = s.mode;
     if (s.sortMode && s.sortMode in SORT_LABELS) this.sortMode = s.sortMode;
     if (s.filter) this.filter = { ...EMPTY_FILTER, ...s.filter };
+    if (s.notesMode === "off" || s.notesMode === "compact" || s.notesMode === "detailed") this.notesMode = s.notesMode;
     if (this.built) {
       this.syncFilterUi();
       this.setMode(this.mode);
@@ -128,10 +137,33 @@ export class TaskHubView extends ItemView {
           const t = this.plugin.store.getTask(p);
           if (t) void this.plugin.store.setStatus(t, t.status === "done" ? "todo" : "done");
         },
+        getNotes: (start, end) => this.visibleNotes(start, end),
+        getNotesMode: () => this.notesMode,
+        onNotesModeChange: (mode) => {
+          this.notesMode = mode;
+          this.refresh();
+          this.app.workspace.requestSaveLayout();
+        },
+        onOpenNote: (file) => void this.app.workspace.getLeaf("tab").openFile(file),
+        onHoverNote: (evt, el, file) =>
+          this.app.workspace.trigger("hover-link", {
+            event: evt,
+            source: VIEW_TYPE_TASK_HUB,
+            hoverParent: this,
+            targetEl: el,
+            linktext: file.path,
+            sourcePath: "",
+          }),
       },
     );
 
     this.registerEvent(this.plugin.store.on("changed", () => this.refresh()));
+    // Note thường chỉ hiện trên lịch → chỉ vẽ lại khi đang ở tab lịch.
+    this.registerEvent(
+      this.plugin.notes.on("changed", () => {
+        if (this.mode === "calendar") this.refresh();
+      }),
+    );
     this.built = true;
     this.syncFilterUi();
     this.setMode(this.mode);
@@ -220,6 +252,17 @@ export class TaskHubView extends ItemView {
     this.sortSel.value = this.sortMode;
   }
 
+  /** Note thường trên lịch: ô tìm kiếm cũng lọc theo tên note. */
+  private visibleNotes(start: string, end: string) {
+    const notes = this.plugin.notes.between(start, end);
+    const q = fold(this.filter.query.trim());
+    if (!q) return notes;
+    return notes.filter((n) => {
+      const name = fold(n.file.basename);
+      return q.split(/\s+/).every((w) => name.includes(w));
+    });
+  }
+
   private visibleTasks(): Task[] {
     const today = todayStr();
     return this.plugin.store.getTasks().filter((t) => matchTask(t, this.filter, today));
@@ -244,9 +287,10 @@ export class TaskHubView extends ItemView {
     this.countEl.setText(isFilterActive(this.filter) ? `${visible.length} / ${total} task` : `${total} task`);
     if (document.activeElement !== this.projectSel) this.syncFilterUi();
 
+    const task = this.resolveSelected();
     if (this.mode === "board") {
       const opts = {
-        selected: this.selected,
+        selected: task?.file.path ?? null,
         doneVisibleDays: this.plugin.settings.doneVisibleDays,
         showAllDone: this.showAllDone,
         sortMode: this.sortMode,
@@ -270,7 +314,6 @@ export class TaskHubView extends ItemView {
       this.calendar.show();
     }
 
-    const task = this.selected ? store.getTask(this.selected) : undefined;
     // Đang sửa mô tả của chính task này → giữ nguyên panel để không mất chữ đang gõ.
     if (task && this.detailEl.dataset.editing === "1" && this.detailEl.dataset.path === task.file.path) return;
     renderDetail(this.detailEl, task, store, this.app, {
@@ -298,8 +341,21 @@ export class TaskHubView extends ItemView {
   }
 
   private select(path: string | null): void {
-    this.selected = path;
+    this.selectedPath = path;
+    this.selectedId = path ? (this.plugin.store.getTask(path)?.id ?? null) : null;
     this.refresh();
+  }
+
+  private resolveSelected(): Task | undefined {
+    const store = this.plugin.store;
+    const task =
+      (this.selectedId ? store.getTaskById(this.selectedId) : undefined) ??
+      (this.selectedPath ? store.getTask(this.selectedPath) : undefined);
+    if (task) {
+      this.selectedPath = task.file.path;
+      if (task.id) this.selectedId = task.id;
+    }
+    return task;
   }
 
   private openPath(path: string, where: "tab" | "split" = "tab"): void {

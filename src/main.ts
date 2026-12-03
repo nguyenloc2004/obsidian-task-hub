@@ -1,5 +1,6 @@
 import { Plugin, WorkspaceLeaf } from "obsidian";
 import { TextPromptModal } from "./modals";
+import { NoteIndex, parseFolderList } from "./noteIndex";
 import { DEFAULT_SETTINGS, TaskHubSettingTab, TaskHubSettings } from "./settings";
 import { TaskStore } from "./taskStore";
 import { TaskHubView, VIEW_TYPE_TASK_HUB } from "./view";
@@ -7,10 +8,17 @@ import { TaskHubView, VIEW_TYPE_TASK_HUB } from "./view";
 export default class TaskHubPlugin extends Plugin {
   settings: TaskHubSettings = { ...DEFAULT_SETTINGS };
   store!: TaskStore;
+  notes!: NoteIndex;
 
   async onload(): Promise<void> {
     await this.loadSettings();
     this.store = new TaskStore(this.app, () => this.settings);
+    this.notes = new NoteIndex(this.app, (file) => {
+      if (file.path.startsWith(this.store.folder + "/")) return true; // task + task lưu trữ
+      return parseFolderList(this.settings.noteExcludeFolders).some((f) => file.path.startsWith(f + "/"));
+    });
+    // Rê chuột lên note trên lịch → xem trước nội dung (như hover link trong note).
+    this.registerHoverLinkSource(VIEW_TYPE_TASK_HUB, { display: "Task Hub", defaultMod: false });
 
     this.registerView(VIEW_TYPE_TASK_HUB, (leaf) => new TaskHubView(leaf, this));
     this.addRibbonIcon("calendar-check", "Mở Task Hub", () => void this.activateView());
@@ -40,6 +48,8 @@ export default class TaskHubPlugin extends Plugin {
     this.app.workspace.onLayoutReady(() => {
       this.store.registerListeners(this);
       this.store.rebuild();
+      this.notes.registerListeners(this);
+      this.notes.rebuild();
     });
   }
 
@@ -60,5 +70,6 @@ export default class TaskHubPlugin extends Plugin {
   async saveSettings(): Promise<void> {
     await this.saveData(this.settings);
     this.store?.scheduleRebuild();
+    this.notes?.rebuild();
   }
 }

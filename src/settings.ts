@@ -15,6 +15,8 @@ export interface TaskHubSettings {
   doneVisibleDays: number;
   /** Thư mục con (trong thư mục task) chứa task đã lưu trữ. */
   archiveSubfolder: string;
+  /** Thư mục không hiện note trên lịch, cách nhau bằng dấu phẩy (thư mục task luôn bị loại). */
+  noteExcludeFolders: string;
 }
 
 export const DEFAULT_SETTINGS: TaskHubSettings = {
@@ -25,6 +27,7 @@ export const DEFAULT_SETTINGS: TaskHubSettings = {
   defaultEventMinutes: 60,
   doneVisibleDays: 7,
   archiveSubfolder: "Archive",
+  noteExcludeFolders: "Template",
 };
 
 export class TaskHubSettingTab extends PluginSettingTab {
@@ -111,6 +114,16 @@ export class TaskHubSettingTab extends PluginSettingTab {
       .addText((t) =>
         t.setPlaceholder("Archive").setValue(s.archiveSubfolder).onChange(async (v) => {
           s.archiveSubfolder = v.trim() || "Archive";
+          await this.plugin.saveSettings();
+        }),
+      );
+
+    new Setting(containerEl)
+      .setName("Không hiện note trên lịch từ các thư mục")
+      .setDesc("Cách nhau bằng dấu phẩy, ví dụ: Template, QuickNote. Thư mục task luôn bị loại. Note không có property created không hiện.")
+      .addText((t) =>
+        t.setPlaceholder("Template").setValue(s.noteExcludeFolders).onChange(async (v) => {
+          s.noteExcludeFolders = v;
           await this.plugin.saveSettings();
         }),
       );

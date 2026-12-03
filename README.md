@@ -8,13 +8,14 @@ Quản lý task ngay trong vault: **board kiểu Linear** (Chưa làm / Đang l�
 2. **Tìm note liên quan**: Với mỗi task, gom các note mà task link tới **và** các note link tới task (backlink).
 3. **Hiển thị**: Board nhóm task theo `status`; lịch đặt task theo `start`/`end` (khối giờ) hoặc `due` (hàng cả ngày).
 4. **Kéo thả**: Kéo card sang cột khác → đổi `status`. Kéo / kéo dãn sự kiện trên lịch → đổi `due` / `start` / `end`. Mọi thay đổi ghi thẳng vào frontmatter của note task.
-5. **Tự cập nhật**: Sửa note bằng tay thì board và lịch cũng tự cập nhật.
+5. **Tự cập nhật**: Sửa note bằng tay thì board và lịch cũng tự cập nhật. Plugin chỉ đọc lại **đúng file vừa đổi**; sửa một note không liên quan tới task thì board / lịch không vẽ lại.
 
 ## Định dạng một task
 
 `Tasks/Làm bài Day 18.md`
 ```markdown
 ---
+id: 3f9a1c07b2e4             # plugin tự sinh, không đổi khi đổi tên / lưu trữ
 status: in-progress        # todo | in-progress | done
 priority: high             # urgent | high | medium | low | none
 due: 2026-12-05            # hạn chót → hiện ở hàng "cả ngày"
@@ -56,6 +57,17 @@ Card chưa có `order` nằm dưới, xếp theo ưu tiên. Hai kiểu còn lạ
 
 - Task chỉ có `due` → một mục ở hàng "Cả ngày".
 - Task có `start`/`end` → khối giờ. Nếu có thêm `due` thì hàng "Cả ngày" của ngày hạn có **nhãn ⚑** (viền đứt, đỏ nếu quá hạn). Kéo nhãn sang ngày khác = đổi hạn.
+
+## Note đã tạo trên lịch
+
+Lịch hiện cả **note thường** theo property `created` (`2026-12-03 14:23`). Note không có `created` không hiện.
+Nút ở thanh lịch chuyển 3 chế độ:
+- **Ẩn**.
+- **Gọn** (mặc định): mỗi ngày một nhãn "n note"; bấm để xem danh sách và mở note.
+- **Chi tiết**: từng note là một dòng mỏng đặt đúng giờ tạo; rê chuột để xem trước nội dung.
+
+Note không kéo thả được (kéo sẽ làm sai `created`). Ô tìm kiếm lọc cả tên note.
+Thư mục task luôn bị loại; thư mục khác loại trong Settings (mặc định `Template`).
 
 ## Task con và checklist
 

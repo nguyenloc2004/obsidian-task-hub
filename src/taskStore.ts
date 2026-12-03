@@ -37,16 +37,44 @@ const STATUS_ALIASES: Record<string, TaskStatus> = {
 
 const STATUS_RANK: Record<TaskStatus, number> = { "in-progress": 0, todo: 1, done: 2 };
 
+/** ID ngắn, ngẫu nhiên (12 ký tự hex, ~48 bit): đủ để không trùng trong một vault. */
+export function newTaskId(): string {
+  return crypto.randomUUID().replace(/-/g, "").slice(0, 12);
+}
+
+function sameSet(a: Set<string>, b: Set<string>): boolean {
+  if (a.size !== b.size) return false;
+  for (const x of a) if (!b.has(x)) return false;
+  return true;
+}
+
 /**
- * Giữ danh sách task + note liên quan + task con, đọc từ metadataCache của Obsidian.
- * Phát sự kiện "changed" mỗi khi dữ liệu được tính lại.
+ * Giữ danh sách task + chỉ mục link + task con, đọc từ metadataCache của Obsidian.
+ *
+ * Cập nhật **tăng dần**: khi một file đổi, chỉ đọc lại đúng file đó.
+ * - File task đổi nội dung → parse lại task đó.
+ * - File bất kỳ đổi link → cập nhật chỉ mục backlink; chỉ báo "changed" nếu link đó dính tới một task.
+ * Sửa một note không liên quan tới task thì board / lịch không phải vẽ lại.
+ * Chỉ tính lại toàn bộ khi mở vault hoặc đổi cài đặt.
  */
 export class TaskStore extends Events {
+  /** path → task */
   private tasks = new Map<string, Task>();
-  private related = new Map<string, RelatedNote[]>();
+  /** id → path */
+  private byId = new Map<string, string>();
+  /** target → các file link tới nó (cho cả vault, để biết note nào link tới task). */
+  private backlinks = new Map<string, Set<string>>();
+  /** src → các file nó link tới (lần gần nhất), để gỡ backlink cũ khi link thay đổi. */
+  private outTargets = new Map<string, Set<string>>();
   private children = new Map<string, Task[]>();
+  /** File đang được ghi id, tránh ghi hai lần. */
+  private assigningIds = new Set<string>();
+  private resolvedOnce = false;
 
-  /** Gom nhiều thay đổi liên tiếp thành một lần tính lại. */
+  /** Gom nhiều thay đổi liên tiếp thành một lần vẽ lại. */
+  private readonly emitChanged = debounce(() => this.trigger("changed"), 80, true);
+
+  /** Tính lại toàn bộ (dùng khi đổi cài đặt). */
   readonly scheduleRebuild = debounce(() => this.rebuild(), 150, true);
 
   constructor(
@@ -58,10 +86,18 @@ export class TaskStore extends Events {
 
   registerListeners(plugin: Plugin): void {
     const { metadataCache, vault } = this.app;
-    plugin.registerEvent(metadataCache.on("changed", () => this.scheduleRebuild()));
-    plugin.registerEvent(metadataCache.on("resolved", () => this.scheduleRebuild()));
-    plugin.registerEvent(vault.on("delete", () => this.scheduleRebuild()));
-    plugin.registerEvent(vault.on("rename", () => this.scheduleRebuild()));
+    plugin.registerEvent(metadataCache.on("changed", (file) => this.onFileChanged(file)));
+    plugin.registerEvent(metadataCache.on("resolve", (file) => this.onFileResolved(file)));
+    // Lần đầu Obsidian index xong toàn bộ link → tính lại đủ một lần.
+    plugin.registerEvent(
+      metadataCache.on("resolved", () => {
+        if (this.resolvedOnce) return;
+        this.resolvedOnce = true;
+        this.rebuild();
+      }),
+    );
+    plugin.registerEvent(vault.on("delete", (f) => f instanceof TFile && this.onFileDeleted(f)));
+    plugin.registerEvent(vault.on("rename", (f, oldPath) => f instanceof TFile && this.onFileRenamed(f, oldPath)));
   }
 
   // ---------- Đọc ----------
@@ -95,8 +131,29 @@ export class TaskStore extends Events {
     return this.tasks.get(path);
   }
 
+  getFile(path: string): TFile | null {
+    const f = this.app.vault.getAbstractFileByPath(path);
+    return f instanceof TFile ? f : null;
+  }
+
+  getTaskById(id: string): Task | undefined {
+    const path = this.byId.get(id);
+    return path ? this.tasks.get(path) : undefined;
+  }
+
+  /** Note liên quan = note mà task link tới + note link tới task (backlink). Tính khi cần, rất rẻ. */
   getRelated(path: string): RelatedNote[] {
-    return this.related.get(path) ?? [];
+    const dirs = new Map<string, LinkDirection>();
+    for (const target of Object.keys(this.app.metadataCache.resolvedLinks[path] ?? {})) dirs.set(target, "out");
+    for (const src of this.backlinks.get(path) ?? []) dirs.set(src, dirs.has(src) ? "both" : "in");
+    dirs.delete(path);
+
+    const list: RelatedNote[] = [];
+    for (const [p, direction] of dirs) {
+      const f = this.app.vault.getAbstractFileByPath(p);
+      if (f instanceof TFile && f.extension === "md") list.push({ file: f, direction, isTask: this.tasks.has(p) });
+    }
+    return list.sort((a, b) => a.file.basename.localeCompare(b.file.basename));
   }
 
   /** Task con: các task có `parent` trỏ tới task này. Đang làm → chưa làm → đã xong. */
@@ -111,14 +168,124 @@ export class TaskStore extends Events {
     return [...set].sort((a, b) => a.localeCompare(b));
   }
 
+  /** Tính lại toàn bộ: danh sách task + chỉ mục link. */
   rebuild(): void {
     this.tasks.clear();
     for (const file of this.app.vault.getMarkdownFiles()) {
       if (this.isTaskFile(file)) this.tasks.set(file.path, this.parse(file));
     }
-    this.buildRelated();
-    this.buildChildren();
+    this.backlinks.clear();
+    this.outTargets.clear();
+    for (const [src, targets] of Object.entries(this.app.metadataCache.resolvedLinks)) {
+      const set = new Set(Object.keys(targets));
+      this.outTargets.set(src, set);
+      for (const t of set) this.addBacklink(t, src);
+    }
+    this.recomputeDerived();
     this.trigger("changed");
+    void this.ensureIds();
+  }
+
+  // ---------- Cập nhật tăng dần ----------
+
+  private onFileChanged(file: TFile): void {
+    if (!this.isTaskFile(file)) return; // note thường: chỉ link mới quan trọng, xử lý ở onFileResolved
+    this.tasks.set(file.path, this.parse(file));
+    this.recomputeDerived();
+    this.emitChanged();
+    void this.ensureIds();
+  }
+
+  private onFileResolved(file: TFile): void {
+    const prev = this.outTargets.get(file.path) ?? new Set<string>();
+    const next = new Set(Object.keys(this.app.metadataCache.resolvedLinks[file.path] ?? {}));
+    if (sameSet(prev, next)) return;
+    for (const t of prev) if (!next.has(t)) this.backlinks.get(t)?.delete(file.path);
+    for (const t of next) if (!prev.has(t)) this.addBacklink(t, file.path);
+    this.outTargets.set(file.path, next);
+
+    const touchesTask = this.tasks.has(file.path) || [...prev, ...next].some((t) => this.tasks.has(t));
+    if (touchesTask) this.emitChanged();
+  }
+
+  private onFileDeleted(file: TFile): void {
+    const wasTask = this.tasks.delete(file.path);
+    const targets = this.outTargets.get(file.path) ?? new Set<string>();
+    for (const t of targets) this.backlinks.get(t)?.delete(file.path);
+    this.outTargets.delete(file.path);
+    if (wasTask) this.recomputeDerived();
+    if (wasTask || [...targets].some((t) => this.tasks.has(t))) this.emitChanged();
+  }
+
+  private onFileRenamed(file: TFile, oldPath: string): void {
+    // Đổi khoá trong chỉ mục link: file này với vai trò nguồn...
+    const targets = this.outTargets.get(oldPath);
+    if (targets) {
+      this.outTargets.delete(oldPath);
+      this.outTargets.set(file.path, targets);
+      for (const t of targets) {
+        const set = this.backlinks.get(t);
+        if (set?.delete(oldPath)) set.add(file.path);
+      }
+    }
+    // ...và với vai trò đích.
+    const sources = this.backlinks.get(oldPath);
+    if (sources) {
+      this.backlinks.delete(oldPath);
+      this.backlinks.set(file.path, sources);
+      for (const src of sources) {
+        const set = this.outTargets.get(src);
+        if (set?.delete(oldPath)) set.add(file.path);
+      }
+    }
+
+    const wasTask = this.tasks.delete(oldPath);
+    const isTask = this.isTaskFile(file); // chuyển vào Archive → không còn là task
+    if (isTask) this.tasks.set(file.path, this.parse(file));
+    if (wasTask || isTask) {
+      this.recomputeDerived();
+      this.emitChanged();
+    }
+  }
+
+  private addBacklink(target: string, src: string): void {
+    let set = this.backlinks.get(target);
+    if (!set) this.backlinks.set(target, (set = new Set()));
+    set.add(src);
+  }
+
+  /** Chỉ mục id và task con: tính từ danh sách task, rẻ nên tính lại mỗi lần. */
+  private recomputeDerived(): void {
+    this.byId.clear();
+    for (const t of this.tasks.values()) if (t.id && !this.byId.has(t.id)) this.byId.set(t.id, t.file.path);
+    this.buildChildren();
+  }
+
+  /**
+   * Gán `id` cho task chưa có, hoặc bị trùng id (ví dụ copy note task bằng tay).
+   * Khi trùng, task tạo trước giữ id, task sau nhận id mới.
+   */
+  private async ensureIds(): Promise<void> {
+    const owner = new Map<string, Task>();
+    const needId: Task[] = [];
+    const byAge = [...this.tasks.values()].sort((a, b) => a.file.stat.ctime - b.file.stat.ctime);
+    for (const t of byAge) {
+      if (!t.id || owner.has(t.id)) needId.push(t);
+      else owner.set(t.id, t);
+    }
+    for (const t of needId) {
+      if (this.assigningIds.has(t.file.path)) continue;
+      this.assigningIds.add(t.file.path);
+      try {
+        await this.app.fileManager.processFrontMatter(t.file, (fm) => {
+          fm.id = newTaskId();
+        });
+      } catch (e) {
+        console.error("[task-hub] không ghi được id", t.file.path, e);
+      } finally {
+        this.assigningIds.delete(t.file.path);
+      }
+    }
   }
 
   private parse(file: TFile): Task {
@@ -143,7 +310,9 @@ export class TaskStore extends Events {
       checklist = { done: boxes.filter((li) => li.task !== " ").length, total: boxes.length };
     }
 
+    const rawId = typeof fm.id === "number" ? String(fm.id) : fm.id;
     return {
+      id: typeof rawId === "string" && rawId.trim() ? rawId.trim() : null,
       file,
       title: file.basename,
       status,
@@ -167,38 +336,6 @@ export class TaskStore extends Events {
     const linkpath = v.trim().replace(/^\[\[|\]\]$/g, "").split("|")[0].split("#")[0].trim();
     if (!linkpath) return null;
     return this.app.metadataCache.getFirstLinkpathDest(linkpath, from.path)?.path ?? null;
-  }
-
-  /** Note liên quan = note mà task link tới + note link tới task (backlink). */
-  private buildRelated(): void {
-    this.related.clear();
-    const byTask = new Map<string, Map<string, LinkDirection>>();
-    const add = (taskPath: string, otherPath: string, dir: "out" | "in") => {
-      if (taskPath === otherPath) return;
-      let m = byTask.get(taskPath);
-      if (!m) byTask.set(taskPath, (m = new Map()));
-      const prev = m.get(otherPath);
-      m.set(otherPath, prev && prev !== dir ? "both" : dir);
-    };
-
-    for (const [src, targets] of Object.entries(this.app.metadataCache.resolvedLinks)) {
-      for (const target of Object.keys(targets)) {
-        if (this.tasks.has(src)) add(src, target, "out");
-        if (this.tasks.has(target)) add(target, src, "in");
-      }
-    }
-
-    for (const [taskPath, m] of byTask) {
-      const list: RelatedNote[] = [];
-      for (const [path, direction] of m) {
-        const f = this.app.vault.getAbstractFileByPath(path);
-        if (f instanceof TFile && f.extension === "md") {
-          list.push({ file: f, direction, isTask: this.tasks.has(path) });
-        }
-      }
-      list.sort((a, b) => a.file.basename.localeCompare(b.file.basename));
-      this.related.set(taskPath, list);
-    }
   }
 
   private buildChildren(): void {
@@ -259,8 +396,12 @@ export class TaskStore extends Events {
 
     // Chép nguyên note (mô tả, note liên quan...), bỏ tick các ô checklist.
     const data = await this.app.vault.read(task.file);
-    const file = await this.app.vault.create(path, data.replace(/^(\s*[-*+]\s+)\[[^\] ]\]/gm, "$1[ ]"));
+    const copy = data
+      .replace(/^id:.*\r?\n/m, "") // bỏ id cũ để không có 2 task trùng id; id mới được ghi ngay dưới
+      .replace(/^(\s*[-*+]\s+)\[[^\] ]\]/gm, "$1[ ]");
+    const file = await this.app.vault.create(path, copy);
     await this.app.fileManager.processFrontMatter(file, (fm) => {
+      fm.id = newTaskId(); // lần lặp mới là task mới
       fm.status = "todo";
       delete fm.completed;
       delete fm.order;
@@ -356,7 +497,7 @@ export class TaskStore extends Events {
   async createTask(title: string, init: NewTaskInit = {}): Promise<TFile> {
     await this.ensureFolder(this.folder);
     const path = this.uniquePath(this.folder, title, "Task mới");
-    const lines = ["---", `status: ${init.status ?? "todo"}`, "priority: none"];
+    const lines = ["---", `id: ${newTaskId()}`, `status: ${init.status ?? "todo"}`, "priority: none"];
     if (init.parent) {
       const link = this.app.metadataCache.fileToLinktext(init.parent, path, true);
       lines.push(`parent: "[[${link}]]"`);

@@ -69,10 +69,10 @@
   align-items: center;
   gap: 8px;
   padding: 2px 4px 8px;
-  font-size: var(--font-ui-small);
+  font-size: var(--font-ui-medium);
 }
 .th-column-title { font-weight: 600; }
-.th-column-count { color: var(--text-faint); }
+.th-column-count { color: var(--text-muted); }
 .th-column-add { margin-left: auto; }
 .th-status-dot {
   width: 10px;
@@ -88,8 +88,8 @@
 
 .th-column-list { display: flex; flex-direction: column; gap: 6px; min-height: 40px; }
 .th-empty {
-  color: var(--text-faint);
-  font-size: var(--font-ui-smaller);
+  color: var(--text-muted);
+  font-size: var(--font-ui-small);
   text-align: center;
   padding: 12px 0;
 }
@@ -112,13 +112,13 @@
 .th-card.th-priority-low { border-left-color: var(--th-low); }
 .th-status-done .th-card-title { color: var(--text-muted); text-decoration: line-through; }
 
-.th-card-title { font-size: var(--font-ui-small); font-weight: 500; line-height: 1.35; }
+.th-card-title { font-size: var(--font-ui-medium); font-weight: 500; line-height: 1.35; }
 .th-card-meta { display: flex; flex-wrap: wrap; gap: 4px; margin-top: 6px; }
 .th-badge {
   display: inline-flex;
   align-items: center;
   gap: 3px;
-  font-size: var(--font-ui-smaller);
+  font-size: var(--font-ui-small);
   color: var(--text-muted);
   background: var(--background-secondary);
   border-radius: 4px;
@@ -152,7 +152,7 @@
   border: none;
   padding: 2px 4px;
   height: auto;
-  font-size: var(--font-ui-smaller);
+  font-size: var(--font-ui-small);
   color: var(--text-muted);
 }
 .th-link-btn:hover { color: var(--text-normal); background: var(--background-modifier-hover); }
@@ -170,16 +170,16 @@
 .th-detail-title { flex: 1; font-size: var(--font-ui-medium); font-weight: 600; cursor: pointer; }
 .th-detail-fields { display: flex; flex-direction: column; gap: 8px; }
 .th-field { display: grid; grid-template-columns: 90px 1fr; align-items: center; gap: 8px; }
-.th-field-label { color: var(--text-muted); font-size: var(--font-ui-small); }
+.th-field-label { color: var(--text-muted); font-size: var(--font-ui-medium); }
 .th-field input, .th-field select { width: 100%; }
-.th-detail-section { margin: 18px 0 6px; font-size: var(--font-ui-small); }
-.th-muted { color: var(--text-faint); font-size: var(--font-ui-small); }
+.th-detail-section { margin: 18px 0 6px; font-size: var(--font-ui-medium); }
+.th-muted { color: var(--text-muted); font-size: var(--font-ui-medium); }
 .th-detail-section-head { display: flex; align-items: center; justify-content: space-between; margin-top: 18px; }
 .th-detail-section-head .th-detail-section { margin: 0; }
 .th-desc {
   margin-top: 6px;
   border-radius: 6px;
-  font-size: var(--font-ui-small);
+  font-size: var(--font-ui-medium);
 }
 .th-desc-md { padding: 6px 8px; background: var(--background-secondary); border-radius: 6px; }
 .th-desc-md > :first-child { margin-top: 0; }
@@ -198,15 +198,15 @@
   min-height: 120px;
   resize: vertical;
   font-family: var(--font-text);
-  font-size: var(--font-ui-small);
+  font-size: var(--font-ui-medium);
   line-height: 1.5;
 }
 .th-desc-actions { display: flex; align-items: center; justify-content: flex-end; gap: 6px; margin-top: 6px; }
-.th-desc-actions .th-muted { margin-right: auto; font-size: var(--font-ui-smaller); }
+.th-desc-actions .th-muted { margin-right: auto; font-size: var(--font-ui-small); }
 .th-related { list-style: none; padding: 0; margin: 0; }
 .th-related li { display: flex; align-items: center; gap: 6px; padding: 3px 0; }
 .th-related a { cursor: pointer; }
-.th-related-dir { display: inline-flex; color: var(--text-faint); }
+.th-related-dir { display: inline-flex; color: var(--text-muted); }
 .th-related-dir svg { width: 14px; height: 14px; }
 .th-detail-actions { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 12px; }
 .th-detail-actions button { display: inline-flex; align-items: center; gap: 6px; }
@@ -249,7 +249,7 @@
   box-shadow: none;
   background: transparent;
   padding: 4px 12px;
-  font-size: var(--font-ui-small);
+  font-size: var(--font-ui-medium);
 }
 .th-segmented button + button { border-left: 1px solid var(--background-modifier-border); }
 .th-segmented button.is-active {
@@ -261,14 +261,14 @@
 
 /* Biến màu của FullCalendar → theme Obsidian */
 .th-calendar .fc {
-  --fc-border-color: color-mix(in srgb, var(--background-modifier-border) 70%, transparent);
+  --fc-border-color: var(--background-modifier-border);
   --fc-page-bg-color: var(--background-primary);
   --fc-neutral-bg-color: var(--background-primary);
   --fc-today-bg-color: transparent;
   --fc-highlight-color: color-mix(in srgb, var(--interactive-accent) 14%, transparent);
   --fc-now-indicator-color: var(--color-red);
   --fc-event-text-color: var(--text-normal);
-  font-size: var(--font-ui-small);
+  font-size: var(--font-ui-medium);
 }
 .th-calendar .fc a { color: inherit; text-decoration: none; }
 .th-calendar .fc .fc-scrollgrid { border: none; }
@@ -280,7 +280,7 @@
 .th-calendar .fc .fc-col-header-cell { border: none; padding: 6px 0 4px; }
 .th-dayhead { display: flex; flex-direction: column; align-items: center; gap: 2px; }
 .th-dayhead-wd {
-  font-size: 0.75em;
+  font-size: 0.85em;
   font-weight: 600;
   letter-spacing: 0.04em;
   color: var(--text-muted);
@@ -307,8 +307,8 @@
 .th-calendar .fc .fc-timegrid-slot-label { border: none; }
 .th-calendar .fc .fc-timegrid-slot-label-cushion,
 .th-calendar .fc .fc-timegrid-axis-cushion {
-  font-size: 0.8em;
-  color: var(--text-faint);
+  font-size: 0.9em;
+  color: var(--text-muted);
 }
 .th-calendar .fc .fc-timegrid-col.fc-day-today { background: color-mix(in srgb, var(--interactive-accent) 4%, transparent); }
 .th-calendar .fc .fc-day-sat, .th-calendar .fc .fc-day-sun { background: color-mix(in srgb, var(--background-secondary) 45%, transparent); }
@@ -335,7 +335,7 @@
 /* Lịch tháng: số ngày nhỏ ở góc, hôm nay = vòng tròn */
 .th-calendar .fc .fc-daygrid-day-top { flex-direction: row; justify-content: center; padding-top: 4px; }
 .th-calendar .fc .fc-daygrid-day-number {
-  font-size: 0.85em;
+  font-size: 0.95em;
   min-width: 24px;
   height: 24px;
   line-height: 24px;
@@ -349,7 +349,7 @@
   font-weight: 600;
 }
 .th-calendar .fc .fc-day-other .fc-daygrid-day-number { color: var(--text-faint); }
-.th-calendar .fc .fc-daygrid-more-link { font-size: 0.8em; color: var(--text-muted); }
+.th-calendar .fc .fc-daygrid-more-link { font-size: 0.9em; color: var(--text-muted); }
 
 /* Sự kiện: nền nhạt + vạch màu bên trái theo trạng thái */
 .th-calendar .fc-event {
@@ -366,7 +366,7 @@
 .th-calendar .fc-event.fc-event-dragging, .th-calendar .fc-event.fc-event-resizing { box-shadow: var(--shadow-l); }
 .th-calendar .fc-event.fc-event-mirror { opacity: 0.85; }
 .th-calendar .fc-event.th-ev-status-in-progress { --th-ev-color: var(--color-orange); }
-.th-calendar .fc-event.th-ev-status-done { --th-ev-color: var(--color-green); opacity: 0.6; }
+.th-calendar .fc-event.th-ev-status-done { --th-ev-color: var(--color-green); opacity: 0.75; }
 .th-calendar .fc-event.th-ev-status-done .th-ev-title > span:last-child { text-decoration: line-through; }
 .th-calendar .fc-v-event .fc-event-main,
 .th-calendar .fc-h-event .fc-event-main { color: var(--text-normal); }
@@ -405,7 +405,7 @@
 .th-ev-check-done { background: var(--th-ev-color); border-color: var(--th-ev-color); }
 .th-ev-check-done:hover { background: var(--th-ev-color); }
 .th-ev-check svg { width: 10px; height: 10px; color: var(--background-primary); stroke-width: 4; }
-.th-ev-time { font-size: 0.85em; color: var(--text-muted); }
+.th-ev-time { font-size: 0.9em; color: var(--text-muted); }
 .th-ev-flag { font-weight: 800; margin-right: 4px; }
 .th-ev-flag-urgent { color: var(--color-red); }
 .th-ev-flag-high { color: var(--color-orange); }
@@ -470,9 +470,9 @@
   gap: 6px;
   padding: 6px 12px;
   border-bottom: 1px solid var(--background-modifier-border);
-  font-size: var(--font-ui-small);
+  font-size: var(--font-ui-medium);
 }
-.th-filterbar select { font-size: var(--font-ui-small); height: auto; padding-top: 3px; padding-bottom: 3px; }
+.th-filterbar select { font-size: var(--font-ui-medium); height: auto; padding-top: 3px; padding-bottom: 3px; }
 .th-search {
   display: flex;
   align-items: center;
@@ -483,14 +483,14 @@
   background: var(--background-primary);
   min-width: 180px;
 }
-.th-search-icon { display: inline-flex; color: var(--text-faint); }
+.th-search-icon { display: inline-flex; color: var(--text-muted); }
 .th-search-icon svg { width: 14px; height: 14px; }
 .th-search input {
   border: none;
   background: transparent;
   box-shadow: none;
   padding: 3px 0;
-  font-size: var(--font-ui-small);
+  font-size: var(--font-ui-medium);
   width: 100%;
 }
 .th-search input:focus { box-shadow: none; }
@@ -501,7 +501,7 @@
   padding: 3px 10px;
   height: auto;
   border-radius: 999px;
-  font-size: var(--font-ui-small);
+  font-size: var(--font-ui-medium);
   background: transparent;
   box-shadow: none;
   border: 1px solid var(--background-modifier-border);
@@ -511,7 +511,7 @@
   color: var(--color-red);
   background: color-mix(in srgb, var(--color-red) 12%, transparent);
 }
-.th-count { color: var(--text-faint); }
+.th-count { color: var(--text-muted); }
 .th-sort { display: inline-flex; align-items: center; gap: 6px; }
 
 /* ===== Kéo thả thủ công ===== */
@@ -529,8 +529,8 @@
   align-items: center;
   gap: 3px;
   margin-bottom: 2px;
-  font-size: var(--font-ui-smaller);
-  color: var(--text-faint);
+  font-size: var(--font-ui-small);
+  color: var(--text-muted);
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -546,7 +546,7 @@
   align-items: center;
   gap: 4px;
   margin-bottom: 4px;
-  font-size: var(--font-ui-smaller);
+  font-size: var(--font-ui-small);
   color: var(--text-muted);
 }
 .th-detail-parent a { cursor: pointer; color: var(--text-muted); }
@@ -562,10 +562,10 @@
 }
 .th-progress-fill { height: 100%; background: var(--th-done); transition: width 200ms ease; }
 .th-subtasks { list-style: none; padding: 0; margin: 0; }
-.th-subtasks li { display: flex; align-items: center; gap: 8px; padding: 3px 0; font-size: var(--font-ui-small); }
+.th-subtasks li { display: flex; align-items: center; gap: 8px; padding: 3px 0; font-size: var(--font-ui-medium); }
 .th-sub-title { flex: 1; cursor: pointer; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .th-subtasks li.th-status-done .th-sub-title { color: var(--text-muted); text-decoration: line-through; }
-.th-sub-due { font-size: var(--font-ui-smaller); color: var(--text-faint); }
+.th-sub-due { font-size: var(--font-ui-small); color: var(--text-muted); }
 .th-sub-due.is-overdue { color: var(--color-red); font-weight: 600; }
 .th-sub-check {
   flex-shrink: 0;
@@ -592,3 +592,34 @@
 .th-calendar .fc-event.th-ev-deadline.is-overdue { --th-ev-color: var(--color-red); }
 .th-ev-deadline-icon { display: inline-flex; color: var(--th-ev-color); flex-shrink: 0; }
 .th-ev-deadline-icon svg { width: 12px; height: 12px; }
+
+/* ===== Note thường trên lịch ===== */
+.th-notes-mode button { padding: 4px 8px; display: inline-flex; align-items: center; }
+.th-notes-mode svg { width: 15px; height: 15px; }
+
+/* Chế độ gọn: nhãn "n note" ở hàng Cả ngày / ô ngày */
+.th-calendar .fc-event.th-note-group {
+  --th-ev-color: var(--text-muted);
+  background: transparent;
+  border: 1px solid var(--background-modifier-border);
+  border-left: 1px solid var(--background-modifier-border);
+  border-radius: 999px;
+  color: var(--text-muted);
+  cursor: pointer;
+}
+.th-calendar .fc-event.th-note-group:hover { background: var(--background-modifier-hover); }
+.th-calendar .fc-event.th-note-group .th-ev { padding: 0 6px; }
+.th-calendar .fc-event.th-note-group .th-ev-title { font-weight: 500; }
+
+/* Chế độ chi tiết: dòng mỏng, không nền đặc, không kéo được */
+.th-calendar .fc-event.th-note-ev {
+  --th-ev-color: var(--text-muted);
+  background: color-mix(in srgb, var(--background-secondary) 80%, transparent);
+  border-left: 2px solid var(--text-muted);
+  border-radius: 4px;
+  cursor: pointer;
+}
+.th-calendar .fc-event.th-note-ev .th-ev { padding: 0 4px; }
+.th-calendar .fc-event.th-note-ev .th-ev-title { font-weight: 500; color: var(--text-normal); font-size: 1em; }
+.th-ev-note-icon { display: inline-flex; flex-shrink: 0; color: var(--text-muted); }
+.th-ev-note-icon svg { width: 12px; height: 12px; }

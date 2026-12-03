@@ -39,6 +39,8 @@ export interface Checklist {
 
 /** Một task = một note trong thư mục task, thông tin nằm ở frontmatter. */
 export interface Task {
+  /** ID cố định (property `id`), không đổi khi đổi tên / chuyển thư mục. null = chưa được gán. */
+  id: string | null;
   file: TFile;
   title: string;
   status: TaskStatus;
